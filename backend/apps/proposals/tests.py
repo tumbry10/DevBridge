@@ -326,6 +326,34 @@ class ProposalAndProjectFlowTests(TestCase):
         self.assertEqual(wd.status_code, 200)
         self.assertEqual(wd.json()["status"], "WITHDRAWN")
 
+    def test_proposal_pdf_export_and_idor(self):
+        p = create_proposal(
+            engineer=self.engineer,
+            service_request=self.req_a,
+            title="PDF Proposal",
+            scope="Deliverable scope for PDF export.",
+            total_amount=Decimal("2500.00"),
+            estimated_days=14,
+            valid_until=timezone.localdate() + timedelta(days=7),
+            milestones=[{"title": "Phase 1", "amount": Decimal("2500.00")}],
+        )
+        client_a_api = APIClient()
+        client_a_api.force_authenticate(user=self.client_a)
+        client_b_api = APIClient()
+        client_b_api.force_authenticate(user=self.client_b)
+
+        # Draft PDF hidden from Client A
+        self.assertEqual(client_a_api.get(f"/api/v1/proposals/{p.public_id}/pdf/").status_code, 404)
+
+        send_proposal(engineer=self.engineer, proposal=p)
+
+        # Client A downloads valid PDF; Client B gets 404
+        pdf_res = client_a_api.get(f"/api/v1/proposals/{p.public_id}/pdf/")
+        self.assertEqual(pdf_res.status_code, 200)
+        self.assertEqual(pdf_res["Content-Type"], "application/pdf")
+        self.assertTrue(pdf_res.content.startswith(b"%PDF"))
+        self.assertEqual(client_b_api.get(f"/api/v1/proposals/{p.public_id}/pdf/").status_code, 404)
+
 
 class ConcurrentProposalAcceptanceTests(TransactionTestCase):
     """Verify MySQL 8 InnoDB select_for_update() prevents duplicate Projects under concurrency."""

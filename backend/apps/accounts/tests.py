@@ -235,3 +235,69 @@ class SessionAuthApiTests(TestCase):
         # Business record & audit log preserved
         self.assertTrue(ServiceRequest.objects.filter(pk=req.pk).exists())
         self.assertTrue(AuditLog.objects.filter(action="CLIENT_ACCOUNT_ANONYMISED").exists())
+
+    def test_magic_link_login_guest_verification_and_profile_update(self):
+        from apps.accounts.models import MagicLinkToken
+        from apps.accounts.services import issue_magic_link
+        from apps.engagements.models import ServiceRequest
+        from apps.engagements.services import submit_guest_request
+
+        # Guest submits request -> UNVERIFIED + magic link
+        guest_req, raw_token = submit_guest_request(
+            guest_name="Guest Visitor",
+            guest_email="guest@example.com",
+            title="Guest Website Redesign",
+            description="Need a fresh responsive site.",
+            consent=True,
+        )
+        self.assertEqual(guest_req.status, ServiceRequest.Status.UNVERIFIED)
+        self.assertIsNotNone(raw_token)
+
+        csrf_token = self._get_csrf_token()
+        consume_res = self.client.post(
+            "/api/v1/auth/magic-link/consume/",
+            {"token": raw_token},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(consume_res.status_code, 200)
+        self.assertEqual(consume_res.json()["user"]["email"], "guest@example.com")
+        guest_req.refresh_from_db()
+        self.assertEqual(guest_req.status, ServiceRequest.Status.SUBMITTED)
+        self.assertIsNotNone(guest_req.client)
+
+        # Single-use reuse must be rejected (400)
+        csrf_token = self._get_csrf_token()
+        reuse = self.client.post(
+            "/api/v1/auth/magic-link/consume/",
+            {"token": raw_token},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(reuse.status_code, 400)
+
+        # Profile GET & PATCH work for authenticated client
+        prof_res = self.client.patch(
+            "/api/v1/profile/",
+            {"full_name": "Guest Updated", "company_name": "Harare Studio"},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(prof_res.status_code, 200)
+        self.assertEqual(prof_res.json()["full_name"], "Guest Updated")
+
+        # Expired magic link rejected
+        tok_obj, expired_raw = issue_magic_link(
+            email="guest@example.com",
+            purpose=MagicLinkToken.Purpose.LOGIN,
+        )
+        MagicLinkToken.objects.filter(pk=tok_obj.pk).update(
+            expires_at=timezone.now() - timezone.timedelta(minutes=1)
+        )
+        exp_res = self.client.post(
+            "/api/v1/auth/magic-link/consume/",
+            {"token": expired_raw},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(exp_res.status_code, 400)

@@ -117,4 +117,3 @@ class TestimonialAdmin(admin.ModelAdmin):
 class FAQAdmin(admin.ModelAdmin):
     list_display = ("question", "category", "is_published", "display_order")
     list_filter = ("category", "is_published")
-

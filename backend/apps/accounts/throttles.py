@@ -7,3 +7,7 @@ class AuthLoginThrottle(AnonRateThrottle):
 
 class AuthRegisterThrottle(AnonRateThrottle):
     scope = "auth_register"
+
+
+class AuthMagicLinkThrottle(AnonRateThrottle):
+    scope = "auth_magic_link"

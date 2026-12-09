@@ -12,4 +12,3 @@ def site_context(request):
         "frontend_url": settings.FRONTEND_URL.rstrip("/"),
         "turnstile_site_key": getattr(settings, "TURNSTILE_SITE_KEY", ""),
     }
-

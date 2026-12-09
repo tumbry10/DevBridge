@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.accounts.models import User
+from apps.accounts.models import ClientProfile, User
 
 
 class RegisterSerializer(serializers.Serializer):
@@ -60,3 +60,38 @@ class UserMeSerializer(serializers.ModelSerializer):
         if obj.is_client and hasattr(obj, "client_profile"):
             return obj.client_profile.full_name
         return obj.email
+
+
+class MagicLinkRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+
+
+class MagicLinkConsumeSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=256)
+
+
+class ClientProfileSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(source="user.email", read_only=True)
+    public_id = serializers.UUIDField(source="user.public_id", read_only=True)
+
+    class Meta:
+        model = ClientProfile
+        fields = [
+            "public_id",
+            "email",
+            "full_name",
+            "company_name",
+            "phone",
+            "address",
+            "timezone",
+            "updated_at",
+        ]
+        read_only_fields = ["public_id", "email", "updated_at"]
+
+
+class ClientProfileUpdateSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=150, required=False)
+    company_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    address = serializers.CharField(required=False, allow_blank=True)
+    timezone = serializers.CharField(max_length=64, required=False)

@@ -13,5 +13,5 @@ urlpatterns = [
     ),
     path("portfolio/", api_views.public_portfolio_list, name="public-portfolio"),
     path("enquiries/", api_views.public_enquiry_create, name="public-enquiries"),
+    path("guest-requests/", api_views.public_guest_request_create, name="public-guest-requests"),
 ]
-

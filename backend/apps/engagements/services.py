@@ -11,12 +11,14 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts.models import MagicLinkToken, User
+from apps.accounts.services import issue_magic_link
 from apps.audit_logs.services import record_audit_log
+from apps.content.models import IntakeQuestion, Service
 from apps.core.exceptions import ConflictError, ForbiddenError, ValidationDomainError
 from apps.core.models import ReferenceCounter
 from apps.core.services import generate_reference
-from apps.engagements.models import Enquiry, RequestStatusHistory, ServiceRequest
+from apps.engagements.models import Enquiry, RequestAnswer, RequestStatusHistory, ServiceRequest
 from apps.notifications.services import dispatch_notification
 
 S = ServiceRequest.Status
@@ -67,6 +69,28 @@ REQUEST_TRANSITIONS: dict[str, dict[str, set[str]]] = {
 }
 
 
+def _save_intake_answers(service_request: ServiceRequest, answers: list[dict] | None) -> None:
+    if not answers:
+        return
+    question_ids = [a.get("question_id") for a in answers if a.get("question_id")]
+    questions_by_id = {q.id: q for q in IntakeQuestion.objects.filter(id__in=question_ids)}
+    rows = []
+    for item in answers:
+        q = questions_by_id.get(item.get("question_id"))
+        if q is None:
+            continue
+        rows.append(
+            RequestAnswer(
+                request=service_request,
+                question=q,
+                question_label_snapshot=q.label,
+                answer_value=item.get("answer_value", ""),
+            )
+        )
+    if rows:
+        RequestAnswer.objects.bulk_create(rows)
+
+
 def create_service_request(
     *,
     client: User,
@@ -76,17 +100,24 @@ def create_service_request(
     budget_range: str = ServiceRequest.BudgetRange.NOT_SURE,
     timeline: str = "",
     expected_deadline: date | None = None,
+    service_slug: str | None = None,
+    answers: list[dict] | None = None,
     ip_address: str | None = None,
 ) -> ServiceRequest:
     """Create a submitted ServiceRequest with a transactional REQ-YYYY-NNNN reference."""
     if not client.is_client:
         raise ForbiddenError("Only client accounts can submit service requests.")
 
+    service_obj = None
+    if service_slug:
+        service_obj = Service.objects.filter(slug=service_slug, is_published=True).first()
+
     with transaction.atomic():
         reference = generate_reference(ReferenceCounter.Prefix.REQUEST)
         service_request = ServiceRequest.objects.create(
             reference=reference,
             client=client,
+            service=service_obj,
             title=title.strip(),
             description=description.strip(),
             requirements=requirements.strip(),
@@ -96,6 +127,7 @@ def create_service_request(
             status=ServiceRequest.Status.SUBMITTED,
             is_draft=False,
         )
+        _save_intake_answers(service_request, answers)
 
         RequestStatusHistory.objects.create(
             request=service_request,
@@ -385,3 +417,88 @@ def submit_enquiry(
             )
 
         return enquiry
+
+
+def submit_guest_request(
+    *,
+    guest_name: str,
+    guest_email: str,
+    title: str,
+    description: str,
+    consent: bool,
+    service_slug: str | None = None,
+    requirements: str = "",
+    budget_range: str = ServiceRequest.BudgetRange.NOT_SURE,
+    timeline: str = "",
+    expected_deadline: date | None = None,
+    answers: list[dict] | None = None,
+    honeypot: str = "",
+    turnstile_token: str = "",
+    ip_address: str | None = None,
+) -> tuple[ServiceRequest, str | None]:
+    """Save an UNVERIFIED guest request and issue a 15-minute verification magic link."""
+    if (honeypot or "").strip():
+        raise ValidationDomainError(
+            "Unable to process request.",
+            code="SPAM_DETECTED",
+            fields={"website": ["Invalid submission."]},
+        )
+    if not consent:
+        raise ValidationDomainError(
+            "Consent is required to submit a project request.",
+            fields={"consent": ["You must agree to be contacted regarding this request."]},
+        )
+    if not verify_turnstile_token(turnstile_token, ip_address):
+        raise ValidationDomainError(
+            "Bot verification failed. Please try again.",
+            code="TURNSTILE_FAILED",
+        )
+
+    service_obj = None
+    if service_slug:
+        service_obj = Service.objects.filter(slug=service_slug, is_published=True).first()
+
+    with transaction.atomic():
+        reference = generate_reference(ReferenceCounter.Prefix.REQUEST)
+        req_obj = ServiceRequest.objects.create(
+            reference=reference,
+            client=None,
+            guest_email=guest_email.strip().lower(),
+            guest_name=guest_name.strip(),
+            service=service_obj,
+            title=title.strip(),
+            description=description.strip(),
+            requirements=requirements.strip(),
+            budget_range=budget_range,
+            timeline=timeline.strip(),
+            expected_deadline=expected_deadline,
+            status=ServiceRequest.Status.UNVERIFIED,
+            is_draft=False,
+        )
+        _save_intake_answers(req_obj, answers)
+
+        RequestStatusHistory.objects.create(
+            request=req_obj,
+            previous_status="",
+            new_status=ServiceRequest.Status.UNVERIFIED,
+            changed_by=None,
+            note="Guest request submitted; pending email verification.",
+        )
+
+        record_audit_log(
+            actor=None,
+            action="GUEST_REQUEST_SUBMITTED",
+            object_type="ServiceRequest",
+            object_id=req_obj.public_id,
+            description=f"Guest request {reference} saved as UNVERIFIED.",
+            metadata={"reference": reference, "guest_email": req_obj.guest_email},
+            ip_address=ip_address,
+        )
+
+        _, raw_token = issue_magic_link(
+            email=req_obj.guest_email,
+            purpose=MagicLinkToken.Purpose.VERIFY_GUEST_REQUEST,
+            target_request_id=req_obj.public_id,
+            ip_address=ip_address,
+        )
+        return req_obj, raw_token

@@ -16,5 +16,7 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {  # noqa: F405
     "user": "1000/minute",
     "auth_login": "1000/minute",
     "auth_register": "1000/minute",
+    "auth_magic_link": "1000/minute",
     "public_enquiry": "1000/minute",
+    "public_guest_request": "1000/minute",
 }

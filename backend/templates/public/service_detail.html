@@ -35,7 +35,7 @@
           {% if service.estimated_days %}
           <p class="small mb-3"><strong>Estimated duration:</strong> {{ service.estimated_days }} days</p>
           {% endif %}
-          <a href="{{ frontend_url }}/register" class="btn btn-primary w-100 mb-2">Request This Service</a>
+          <a href="{{ frontend_url }}/start-request?service={{ service.slug }}" class="btn btn-primary w-100 mb-2">Request This Service</a>
           <a href="{% url 'public:contact' %}" class="btn btn-outline-primary w-100 btn-sm">Ask a General Question</a>
         </div>
       </div>

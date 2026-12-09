@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import logging
+import secrets
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -10,9 +16,13 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
 
-from apps.accounts.models import ClientProfile, EngineerProfile, User
+from apps.accounts.models import ClientProfile, EngineerProfile, MagicLinkToken, User
 from apps.audit_logs.services import record_audit_log
 from apps.core.exceptions import ConflictError, DomainError, ForbiddenError, ValidationDomainError
+from apps.notifications.services import enqueue_email
+
+logger = logging.getLogger(__name__)
+MAGIC_LINK_TTL_MINUTES = 15
 
 
 def create_engineer_account(
@@ -234,3 +244,199 @@ def anonymise_client_account(
             ip_address=ip_address,
         )
         return locked
+
+
+def _hash_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def issue_magic_link(
+    *,
+    email: str,
+    purpose: str = MagicLinkToken.Purpose.LOGIN,
+    user: User | None = None,
+    target_request_id=None,
+    ip_address: str | None = None,
+) -> tuple[MagicLinkToken | None, str | None]:
+    """Create a 15-minute single-use hashed magic link and queue its security email."""
+    normalized_email = email.strip().lower()
+    if purpose == MagicLinkToken.Purpose.LOGIN:
+        user = (
+            user
+            or User.objects.filter(
+                email=normalized_email,
+                role=User.Role.CLIENT,
+                is_active=True,
+                anonymised_at__isnull=True,
+            ).first()
+        )
+        if user is None:
+            # Avoid account enumeration for login requests
+            return None, None
+
+    raw_token = secrets.token_urlsafe(32)
+    token_obj = MagicLinkToken.objects.create(
+        user=user,
+        email=normalized_email,
+        token_hash=_hash_token(raw_token),
+        purpose=purpose,
+        target_request_id=target_request_id,
+        expires_at=timezone.now() + timedelta(minutes=MAGIC_LINK_TTL_MINUTES),
+    )
+
+    frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
+    magic_url = f"{frontend_url}/auth/magic-link?token={raw_token}"
+
+    subject = (
+        "Verify your DevBridge project request"
+        if purpose == MagicLinkToken.Purpose.VERIFY_GUEST_REQUEST
+        else "Your DevBridge sign-in link"
+    )
+    enqueue_email(
+        recipient_email=normalized_email,
+        subject=subject,
+        body_text=(
+            f"Use this single-use link (valid for {MAGIC_LINK_TTL_MINUTES} minutes) to continue:\n\n"
+            f"{magic_url}\n\n"
+            "If you did not request this link, you can safely ignore this email."
+        ),
+        event_type="MAGIC_LINK",
+    )
+
+    if getattr(settings, "DEBUG", False):
+        logger.info("DEV MAGIC LINK (%s -> %s): %s", purpose, normalized_email, magic_url)
+
+    record_audit_log(
+        actor=user,
+        action="MAGIC_LINK_ISSUED",
+        object_type="MagicLinkToken",
+        object_id=token_obj.pk,
+        description=f"Magic link ({purpose}) issued for {normalized_email}.",
+        ip_address=ip_address,
+    )
+    return token_obj, raw_token
+
+
+def consume_magic_link(
+    request,
+    *,
+    raw_token: str,
+    ip_address: str | None = None,
+) -> tuple[User, str | None]:
+    """Validate and consume a single-use magic link, logging the client in."""
+    if not raw_token or not raw_token.strip():
+        raise ValidationDomainError(
+            "Invalid or expired sign-in link.",
+            code="INVALID_MAGIC_LINK",
+        )
+
+    token_hash = _hash_token(raw_token.strip())
+
+    with transaction.atomic():
+        token_obj = (
+            MagicLinkToken.objects.select_for_update()
+            .select_related("user")
+            .filter(token_hash=token_hash)
+            .first()
+        )
+        if token_obj is None or token_obj.is_used or token_obj.is_expired:
+            raise ValidationDomainError(
+                "This sign-in link is invalid or has expired. Please request a new one.",
+                code="INVALID_MAGIC_LINK",
+            )
+
+        user = token_obj.user
+        target_request_id = (
+            str(token_obj.target_request_id) if token_obj.target_request_id else None
+        )
+
+        if token_obj.purpose == MagicLinkToken.Purpose.VERIFY_GUEST_REQUEST:
+            from apps.engagements.models import ServiceRequest
+            from apps.engagements.services import transition_request
+
+            if user is None:
+                user = User.objects.filter(email=token_obj.email).first()
+            if user is None:
+                req_obj = (
+                    ServiceRequest.objects.filter(public_id=token_obj.target_request_id).first()
+                    if token_obj.target_request_id
+                    else None
+                )
+                guest_name = (req_obj.guest_name if req_obj else "") or token_obj.email.split("@")[
+                    0
+                ]
+                user = register_client(
+                    email=token_obj.email,
+                    full_name=guest_name,
+                    password=None,
+                )
+
+            if not user.is_active or user.anonymised_at is not None:
+                raise ValidationDomainError(
+                    "This account is not active.",
+                    code="INVALID_MAGIC_LINK",
+                )
+
+            if not user.is_email_verified:
+                user.is_email_verified = True
+                user.save(update_fields=["is_email_verified"])
+
+            if token_obj.target_request_id:
+                req_obj = (
+                    ServiceRequest.objects.select_for_update()
+                    .filter(public_id=token_obj.target_request_id)
+                    .first()
+                )
+                if req_obj and req_obj.status == ServiceRequest.Status.UNVERIFIED:
+                    req_obj.client = user
+                    req_obj.save(update_fields=["client", "updated_at"])
+                    transition_request(
+                        service_request=req_obj,
+                        target_status=ServiceRequest.Status.SUBMITTED,
+                        actor=user,
+                        note="Verified via guest magic link.",
+                        allow_system=True,
+                        ip_address=ip_address,
+                    )
+        else:
+            if user is None or not user.is_active or user.anonymised_at is not None:
+                raise ValidationDomainError(
+                    "This sign-in link is no longer valid.",
+                    code="INVALID_MAGIC_LINK",
+                )
+            if not user.is_email_verified:
+                user.is_email_verified = True
+                user.save(update_fields=["is_email_verified"])
+
+        token_obj.user = user
+        token_obj.used_at = timezone.now()
+        token_obj.save(update_fields=["user", "used_at"])
+
+        record_audit_log(
+            actor=user,
+            action="MAGIC_LINK_CONSUMED",
+            object_type="MagicLinkToken",
+            object_id=token_obj.pk,
+            description=f"Magic link ({token_obj.purpose}) consumed by {user.email}.",
+            ip_address=ip_address,
+        )
+
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    return user, target_request_id
+
+
+def update_client_profile(*, user: User, data: dict) -> ClientProfile:
+    """Update editable fields on the client's ClientProfile."""
+    if not user.is_client:
+        raise ForbiddenError("Only client profiles can be updated here.")
+
+    profile, _ = ClientProfile.objects.get_or_create(
+        user=user,
+        defaults={"full_name": user.email.split("@")[0]},
+    )
+    for field in ("full_name", "company_name", "phone", "address", "timezone"):
+        if field in data:
+            val = data[field]
+            setattr(profile, field, val.strip() if isinstance(val, str) else val)
+    profile.save()
+    return profile

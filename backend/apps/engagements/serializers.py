@@ -1,11 +1,19 @@
 from rest_framework import serializers
 
-from apps.engagements.models import RequestStatusHistory, ServiceRequest
+from apps.engagements.models import RequestAnswer, RequestStatusHistory, ServiceRequest
+
+
+class RequestAnswerInputSerializer(serializers.Serializer):
+    question_id = serializers.IntegerField()
+    answer_value = serializers.JSONField()
 
 
 class ServiceRequestCreateSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=200)
     description = serializers.CharField()
+    service_slug = serializers.SlugField(
+        required=False, allow_blank=True, allow_null=True, default=None
+    )
     requirements = serializers.CharField(required=False, allow_blank=True, default="")
     budget_range = serializers.ChoiceField(
         choices=ServiceRequest.BudgetRange.choices,
@@ -14,6 +22,15 @@ class ServiceRequestCreateSerializer(serializers.Serializer):
     )
     timeline = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     expected_deadline = serializers.DateField(required=False, allow_null=True, default=None)
+    answers = RequestAnswerInputSerializer(many=True, required=False, default=list)
+
+
+class GuestRequestCreateSerializer(ServiceRequestCreateSerializer):
+    guest_name = serializers.CharField(max_length=150)
+    guest_email = serializers.EmailField(max_length=254)
+    consent = serializers.BooleanField()
+    website = serializers.CharField(required=False, allow_blank=True, default="")
+    turnstile_token = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class ServiceRequestTransitionSerializer(serializers.Serializer):
@@ -64,9 +81,22 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
         return obj.guest_name or ""
 
 
+class RequestAnswerSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RequestAnswer
+        fields = ["question_label_snapshot", "answer_value"]
+        read_only_fields = fields
+
+
 class ServiceRequestDetailSerializer(ServiceRequestSerializer):
     status_history = RequestStatusHistorySerializer(many=True, read_only=True)
+    answers = RequestAnswerSerializer(many=True, read_only=True)
+    service_title = serializers.CharField(source="service.title", read_only=True, default="")
 
     class Meta(ServiceRequestSerializer.Meta):
-        fields = ServiceRequestSerializer.Meta.fields + ["status_history"]
+        fields = ServiceRequestSerializer.Meta.fields + [
+            "service_title",
+            "answers",
+            "status_history",
+        ]
         read_only_fields = fields

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{ proposal.reference }} — {{ proposal.title }}</title>
+    <style>
+      body { font-family: Helvetica, Arial, sans-serif; color: #242424; font-size: 11pt; line-height: 1.5; margin: 28px; }
+      .header { border-bottom: 3px solid #C6A04A; padding-bottom: 12px; margin-bottom: 20px; }
+      .brand { color: #123D2B; font-size: 20pt; font-weight: bold; margin: 0; }
+      .meta { color: #555; font-size: 9.5pt; margin-top: 4px; }
+      h2 { color: #123D2B; font-size: 13pt; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-top: 18px; }
+      .summary-box { background: #F5EEDC; padding: 12px 16px; border-left: 4px solid #123D2B; margin: 16px 0; }
+      table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+      th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 10pt; }
+      th { background: #123D2B; color: #ffffff; }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <p class="brand">DevBridge Proposal</p>
+      <p class="meta">
+        Reference: <strong>{{ proposal.reference }}</strong> (v{{ proposal.version }}) |
+        Request: {{ proposal.request.reference }} |
+        Status: {{ proposal.status }} |
+        Valid until: {{ proposal.valid_until }}
+      </p>
+    </div>
+
+    <h1>{{ proposal.title }}</h1>
+
+    <div class="summary-box">
+      <strong>Indicative Total:</strong> {{ proposal.currency }} {{ proposal.total_amount }} &nbsp;|&nbsp;
+      <strong>Estimated Timeline:</strong> {{ proposal.estimated_days }} days &nbsp;|&nbsp;
+      <strong>Client:</strong> {{ proposal.request.client.email }}
+    </div>
+
+    <h2>Scope of Work</h2>
+    <p>{{ proposal.scope|linebreaksbr }}</p>
+
+    {% if proposal.deliverables.all %}
+    <h2>Deliverables</h2>
+    <ul>
+      {% for item in proposal.deliverables.all %}
+      <li><strong>{{ item.title }}</strong>{% if item.description %} — {{ item.description }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if proposal.milestones.all %}
+    <h2>Milestone Plan</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Milestone</th>
+          <th>Estimated Days</th>
+          <th>Indicative Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in proposal.milestones.all %}
+        <tr>
+          <td>{{ forloop.counter }}</td>
+          <td><strong>{{ m.title }}</strong>{% if m.description %}<br />{{ m.description }}{% endif %}</td>
+          <td>{% if m.estimated_days %}{{ m.estimated_days }} days{% else %}—{% endif %}</td>
+          <td>{% if m.amount %}{{ proposal.currency }} {{ m.amount }}{% else %}Included{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if proposal.assumptions %}
+    <h2>Assumptions</h2>
+    <p>{{ proposal.assumptions|linebreaksbr }}</p>
+    {% endif %}
+
+    {% if proposal.exclusions %}
+    <h2>Exclusions</h2>
+    <p>{{ proposal.exclusions|linebreaksbr }}</p>
+    {% endif %}
+
+    {% if proposal.terms %}
+    <h2>Terms</h2>
+    <p>{{ proposal.terms|linebreaksbr }}</p>
+    {% endif %}
+  </body>
+</html>
+

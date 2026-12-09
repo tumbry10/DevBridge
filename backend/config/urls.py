@@ -7,7 +7,7 @@ from django.contrib.sitemaps.views import sitemap
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView
 
-from apps.accounts.views import profile_delete_request, profile_export
+from apps.accounts.views import profile_delete_request, profile_detail, profile_export
 from apps.content.sitemaps import PortfolioSitemap, ServiceSitemap, StaticViewSitemap
 from apps.content.views import robots_txt_view
 from apps.core.views import health_check
@@ -38,6 +38,7 @@ urlpatterns = [
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path("api/v1/public/", include("apps.content.api_urls")),
     path("api/v1/auth/", include("apps.accounts.urls")),
+    path("api/v1/profile/", profile_detail, name="profile-detail"),
     path("api/v1/profile/notifications/", notification_preferences, name="profile-notifications"),
     path("api/v1/profile/export/", profile_export, name="profile-export"),
     path("api/v1/profile/delete-request/", profile_delete_request, name="profile-delete-request"),
@@ -70,6 +71,7 @@ urlpatterns = [
         name="change-request-withdraw",
     ),
     path("api/v1/documents/", include("apps.documents.urls")),
+    path("api/v1/conversations/", include("apps.communications.urls")),
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/workspace/audit-logs/", include("apps.audit_logs.urls")),
     path("", include("apps.content.urls")),

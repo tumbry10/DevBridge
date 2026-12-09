@@ -76,6 +76,37 @@ class ServiceRequest(UUIDModel, TimestampedModel):
         return f"{self.reference} — {self.title}"
 
 
+class RequestAnswer(models.Model):
+    """Snapshot of a client's answer to a service-specific IntakeQuestion."""
+
+    request = models.ForeignKey(
+        ServiceRequest,
+        on_delete=models.CASCADE,
+        related_name="answers",
+    )
+    question = models.ForeignKey(
+        "content.IntakeQuestion",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="request_answers",
+    )
+    question_label_snapshot = models.CharField(max_length=255)
+    answer_value = models.JSONField(default=str, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["request", "question"],
+                name="unique_request_answer_per_question",
+            ),
+        ]
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"{self.request.reference}: {self.question_label_snapshot}"
+
+
 class RequestStatusHistory(models.Model):
     """Append-only history of every ServiceRequest status change."""
 

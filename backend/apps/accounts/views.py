@@ -8,16 +8,28 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.models import ClientProfile, MagicLinkToken
 from apps.accounts.permissions import IsClient
-from apps.accounts.serializers import LoginSerializer, RegisterSerializer, UserMeSerializer
+from apps.accounts.serializers import (
+    ClientProfileSerializer,
+    ClientProfileUpdateSerializer,
+    LoginSerializer,
+    MagicLinkConsumeSerializer,
+    MagicLinkRequestSerializer,
+    RegisterSerializer,
+    UserMeSerializer,
+)
 from apps.accounts.services import (
     anonymise_client_account,
     authenticate_and_login_user,
+    consume_magic_link,
     export_client_data,
+    issue_magic_link,
     logout_user,
     register_client,
+    update_client_profile,
 )
-from apps.accounts.throttles import AuthLoginThrottle, AuthRegisterThrottle
+from apps.accounts.throttles import AuthLoginThrottle, AuthMagicLinkThrottle, AuthRegisterThrottle
 from apps.core.exceptions import ValidationDomainError
 
 
@@ -133,3 +145,70 @@ def profile_delete_request(request):
         {"detail": "Your personal data has been anonymised and your account disabled."},
         status=status.HTTP_200_OK,
     )
+
+
+@extend_schema(request=MagicLinkRequestSerializer, responses={200: dict})
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([AuthMagicLinkThrottle])
+def magic_link_request(request):
+    """Request a single-use 15-minute client magic sign-in link (generic 200 response)."""
+    _enforce_csrf(request)
+    serializer = MagicLinkRequestSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    issue_magic_link(
+        email=serializer.validated_data["email"],
+        purpose=MagicLinkToken.Purpose.LOGIN,
+        ip_address=_client_ip(request),
+    )
+    return Response(
+        {
+            "detail": "If an active client account exists for that email, a sign-in link has been sent."
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@extend_schema(request=MagicLinkConsumeSerializer, responses={200: dict})
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def magic_link_consume(request):
+    """Consume a single-use magic link token and start an authenticated session."""
+    _enforce_csrf(request)
+    serializer = MagicLinkConsumeSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    user, target_request_id = consume_magic_link(
+        request,
+        raw_token=serializer.validated_data["token"],
+        ip_address=_client_ip(request),
+    )
+    return Response(
+        {
+            "user": UserMeSerializer(user).data,
+            "target_request_id": target_request_id,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@extend_schema(methods=["GET"], responses={200: ClientProfileSerializer})
+@extend_schema(
+    methods=["PATCH"],
+    request=ClientProfileUpdateSerializer,
+    responses={200: ClientProfileSerializer},
+)
+@api_view(["GET", "PATCH"])
+@permission_classes([IsClient])
+def profile_detail(request):
+    """Retrieve or update the authenticated client's profile."""
+    if request.method == "GET":
+        profile, _ = ClientProfile.objects.get_or_create(
+            user=request.user,
+            defaults={"full_name": request.user.email.split("@")[0]},
+        )
+        return Response(ClientProfileSerializer(profile).data, status=status.HTTP_200_OK)
+
+    serializer = ClientProfileUpdateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    updated = update_client_profile(user=request.user, data=serializer.validated_data)
+    return Response(ClientProfileSerializer(updated).data, status=status.HTTP_200_OK)

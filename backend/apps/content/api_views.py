@@ -14,8 +14,9 @@ from apps.content.serializers import (
 )
 from apps.core.exceptions import NotFoundError
 from apps.core.pagination import StandardPagination
-from apps.engagements.services import submit_enquiry
-from apps.engagements.throttles import PublicEnquiryThrottle
+from apps.engagements.serializers import GuestRequestCreateSerializer, ServiceRequestSerializer
+from apps.engagements.services import submit_enquiry, submit_guest_request
+from apps.engagements.throttles import PublicEnquiryThrottle, PublicGuestRequestThrottle
 
 
 def _client_ip(request) -> str | None:
@@ -106,3 +107,34 @@ def public_enquiry_create(request):
         status=status.HTTP_201_CREATED,
     )
 
+
+@extend_schema(
+    request=GuestRequestCreateSerializer,
+    responses={201: ServiceRequestSerializer},
+)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([PublicGuestRequestThrottle])
+def public_guest_request_create(request):
+    """Submit an unverified guest service request and send a 15-minute verification magic link."""
+    serializer = GuestRequestCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+
+    req_obj, _ = submit_guest_request(
+        guest_name=data["guest_name"],
+        guest_email=data["guest_email"],
+        title=data["title"],
+        description=data["description"],
+        consent=data["consent"],
+        service_slug=data.get("service_slug"),
+        requirements=data.get("requirements", ""),
+        budget_range=data.get("budget_range"),
+        timeline=data.get("timeline", ""),
+        expected_deadline=data.get("expected_deadline"),
+        answers=data.get("answers", []),
+        honeypot=data.get("website", ""),
+        turnstile_token=data.get("turnstile_token", ""),
+        ip_address=_client_ip(request),
+    )
+    return Response(ServiceRequestSerializer(req_obj).data, status=status.HTTP_201_CREATED)

@@ -171,7 +171,9 @@ REST_FRAMEWORK = {
         "user": "300/minute",
         "auth_login": "10/minute",
         "auth_register": "10/minute",
+        "auth_magic_link": "10/minute",
         "public_enquiry": "10/minute",
+        "public_guest_request": "10/minute",
     },
 }
 

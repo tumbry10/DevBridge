@@ -1,6 +1,11 @@
 import apiClient from '../../shared/api/client';
 import { ensureCsrfCookie } from '../auth/authApi';
 
+export async function listProposals() {
+  const response = await apiClient.get('/proposals/');
+  return response.data;
+}
+
 export async function listRequestProposals(requestPublicId) {
   const response = await apiClient.get(`/requests/${requestPublicId}/proposals/`);
   return response.data;
@@ -30,3 +35,7 @@ export async function declineProposal(proposalPublicId, comments = '') {
   return response.data;
 }
 
+export function proposalPdfUrl(proposalPublicId) {
+  const base = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+  return `${base}/proposals/${proposalPublicId}/pdf/`;
+}

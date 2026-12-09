@@ -28,6 +28,18 @@ export async function registerRequest(payload) {
   return response.data;
 }
 
+export async function requestMagicLink(email) {
+  await ensureCsrfCookie();
+  const response = await apiClient.post('/auth/magic-link/request/', { email });
+  return response.data;
+}
+
+export async function consumeMagicLink(token) {
+  await ensureCsrfCookie();
+  const response = await apiClient.post('/auth/magic-link/consume/', { token });
+  return response.data;
+}
+
 export async function logoutRequest() {
   await ensureCsrfCookie();
   const response = await apiClient.post('/auth/logout/');

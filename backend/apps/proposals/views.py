@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -10,6 +11,7 @@ from apps.core.scoping import scope_for_user
 from apps.engagements.models import ServiceRequest
 from apps.projects.serializers import ProjectSerializer
 from apps.proposals.models import Proposal
+from apps.proposals.pdf import render_proposal_pdf
 from apps.proposals.serializers import (
     ProposalCreateSerializer,
     ProposalDecisionSerializer,
@@ -90,6 +92,17 @@ def request_proposals(request, request_public_id):
         **serializer.validated_data,
     )
     return Response(ProposalSerializer(proposal).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(responses={200: ProposalSerializer(many=True)})
+@api_view(["GET"])
+@permission_classes([IsClientOrEngineer])
+def proposal_list(request):
+    """List all scoped proposals for the authenticated user (DRAFT hidden from clients)."""
+    qs = _scoped_proposals(request.user)
+    paginator = StandardPagination()
+    page = paginator.paginate_queryset(qs, request)
+    return paginator.get_paginated_response(ProposalSerializer(page, many=True).data)
 
 
 @extend_schema(methods=["GET"], responses={200: ProposalSerializer})
@@ -249,3 +262,18 @@ def proposal_decline(request, public_id):
         user_agent=request.META.get("HTTP_USER_AGENT", ""),
     )
     return Response(ProposalSerializer(declined).data, status=status.HTTP_200_OK)
+
+
+@api_view(["GET"])
+@permission_classes([IsClientOrEngineer])
+def proposal_pdf(request, public_id):
+    """Download a formatted PDF for an authorised proposal (DRAFT hidden from clients)."""
+    proposal = _scoped_proposals(request.user).filter(public_id=public_id).first()
+    if proposal is None:
+        raise NotFoundError("Proposal not found.")
+
+    pdf_bytes = render_proposal_pdf(proposal)
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{proposal.reference}.pdf"'
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
