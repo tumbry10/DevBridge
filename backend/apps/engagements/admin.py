@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from apps.engagements.models import RequestStatusHistory, ServiceRequest
+from apps.engagements.models import Enquiry, RequestStatusHistory, ServiceRequest
 
 
 class RequestStatusHistoryInline(admin.TabularInline):
@@ -22,3 +22,11 @@ class ServiceRequestAdmin(admin.ModelAdmin):
     search_fields = ("reference", "title", "client__email")
     readonly_fields = ("public_id", "reference", "created_at", "updated_at")
     inlines = [RequestStatusHistoryInline]
+
+
+@admin.register(Enquiry)
+class EnquiryAdmin(admin.ModelAdmin):
+    list_display = ("reference", "subject", "name", "email", "status", "utm_source", "created_at")
+    list_filter = ("status", "utm_source")
+    search_fields = ("reference", "subject", "name", "email")
+    readonly_fields = ("public_id", "reference", "consent_given_at", "created_at")

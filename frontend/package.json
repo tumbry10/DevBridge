@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:public-css": "sass src/styles/main.scss ../backend/static/css/devbridge.css --style=compressed --no-source-map --load-path=node_modules --quiet-deps",
     "preview": "vite preview",
     "lint": "eslint src",
     "format:check": "prettier --check \"src/**/*.{js,jsx,scss,css}\"",

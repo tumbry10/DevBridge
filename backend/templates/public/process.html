@@ -1,0 +1,62 @@
+{% extends "public/base.html" %}
+
+{% block title %}Process &amp; FAQ — {{ site_settings.site_name }}{% endblock %}
+{% block og_title %}Process &amp; FAQ — {{ site_settings.site_name }}{% endblock %}
+
+{% block content %}
+<section class="db-surface-cream py-5 border-bottom">
+  <div class="container">
+    <h1 class="h2 text-primary fw-bold mb-2">How We Work Together</h1>
+    <p class="text-muted mb-0">Clear stages from initial request to final handover. Expected response: {{ site_settings.expected_response_time_text }}.</p>
+  </div>
+</section>
+
+<section class="container py-5">
+  <div class="row g-4 mb-5">
+    <div class="col-md-3">
+      <div class="card h-100 shadow-sm db-accent-border"><div class="card-body">
+        <span class="badge text-bg-primary mb-2">1. Request</span>
+        <h2 class="h6">Share Your Goals</h2>
+        <p class="small text-muted mb-0">Submit a structured project request or general enquiry with your timeline and priorities.</p>
+      </div></div>
+    </div>
+    <div class="col-md-3">
+      <div class="card h-100 shadow-sm db-accent-border"><div class="card-body">
+        <span class="badge text-bg-primary mb-2">2. Proposal</span>
+        <h2 class="h6">Clear Scope &amp; Milestones</h2>
+        <p class="small text-muted mb-0">Review a written proposal detailing deliverables, assumptions, timeline, and milestones.</p>
+      </div></div>
+    </div>
+    <div class="col-md-3">
+      <div class="card h-100 shadow-sm db-accent-border"><div class="card-body">
+        <span class="badge text-bg-primary mb-2">3. Delivery</span>
+        <h2 class="h6">Track Every Milestone</h2>
+        <p class="small text-muted mb-0">Follow progress, review deliverables, and approve each milestone in your client portal.</p>
+      </div></div>
+    </div>
+    <div class="col-md-3">
+      <div class="card h-100 shadow-sm db-accent-border"><div class="card-body">
+        <span class="badge text-bg-primary mb-2">4. Sign-Off</span>
+        <h2 class="h6">Clean Handover</h2>
+        <p class="small text-muted mb-0">Download final deliverables, sign off completion, and retain full documentation history.</p>
+      </div></div>
+    </div>
+  </div>
+
+  <h2 class="h3 text-primary mb-4">Frequently Asked Questions</h2>
+  {% for category, faqs in faqs_by_category.items %}
+  <h3 class="h5 text-muted mt-4 mb-3">{{ category }}</h3>
+  <div class="list-group mb-3">
+    {% for faq in faqs %}
+    <div class="list-group-item">
+      <h4 class="h6 text-primary mb-1">{{ faq.question }}</h4>
+      <p class="small text-muted mb-0">{{ faq.answer|linebreaksbr }}</p>
+    </div>
+    {% endfor %}
+  </div>
+  {% empty %}
+  <p class="text-muted">FAQs will appear here once published in Django Admin.</p>
+  {% endfor %}
+</section>
+{% endblock %}
+

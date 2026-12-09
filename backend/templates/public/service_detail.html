@@ -1,0 +1,46 @@
+{% extends "public/base.html" %}
+
+{% block title %}{{ service.title }} — {{ site_settings.site_name }}{% endblock %}
+{% block meta_description %}{{ service.summary }}{% endblock %}
+{% block og_title %}{{ service.title }} — {{ site_settings.site_name }}{% endblock %}
+{% block og_description %}{{ service.summary }}{% endblock %}
+
+{% block content %}
+<section class="db-surface-cream py-5 border-bottom">
+  <div class="container">
+    <span class="badge text-bg-light border mb-2">{{ service.category.name }}</span>
+    <h1 class="h2 text-primary fw-bold mb-2">{{ service.title }}</h1>
+    <p class="lead text-muted mb-0">{{ service.summary }}</p>
+  </div>
+</section>
+
+<section class="container py-5">
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <h2 class="h5 text-primary">Overview</h2>
+      <p class="mb-4">{{ service.description|linebreaksbr }}</p>
+
+      {% if service.deliverables_summary %}
+      <h2 class="h5 text-primary">Key Deliverables</h2>
+      <p>{{ service.deliverables_summary|linebreaksbr }}</p>
+      {% endif %}
+    </div>
+    <div class="col-lg-4">
+      <div class="card shadow-sm db-accent-border">
+        <div class="card-body">
+          <h2 class="h6 text-primary mb-3">Engagement Snapshot</h2>
+          {% if service.starting_price %}
+          <p class="small mb-2"><strong>Indicative starting price:</strong> {{ service.currency }} {{ service.starting_price }}</p>
+          {% endif %}
+          {% if service.estimated_days %}
+          <p class="small mb-3"><strong>Estimated duration:</strong> {{ service.estimated_days }} days</p>
+          {% endif %}
+          <a href="{{ frontend_url }}/register" class="btn btn-primary w-100 mb-2">Request This Service</a>
+          <a href="{% url 'public:contact' %}" class="btn btn-outline-primary w-100 btn-sm">Ask a General Question</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+

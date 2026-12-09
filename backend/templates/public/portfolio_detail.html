@@ -1,0 +1,65 @@
+{% extends "public/base.html" %}
+
+{% block title %}{{ project.title }} — {{ site_settings.site_name }}{% endblock %}
+{% block meta_description %}{{ project.summary }}{% endblock %}
+{% block og_title %}{{ project.title }} — {{ site_settings.site_name }}{% endblock %}
+{% block og_description %}{{ project.summary }}{% endblock %}
+
+{% block content %}
+<section class="db-surface-cream py-5 border-bottom">
+  <div class="container">
+    {% if project.client_label %}<p class="small text-muted mb-1">{{ project.client_label }}</p>{% endif %}
+    <h1 class="h2 text-primary fw-bold mb-2">{{ project.title }}</h1>
+    <p class="lead text-muted mb-3">{{ project.summary }}</p>
+    <div class="d-flex flex-wrap gap-2">
+      {% for tech in project.technologies.all %}
+      <span class="badge text-bg-primary">{{ tech.name }}</span>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="container py-5">
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <h2 class="h5 text-primary">The Problem</h2>
+      <p class="mb-4">{{ project.problem|linebreaksbr }}</p>
+
+      <h2 class="h5 text-primary">The Solution</h2>
+      <p class="mb-4">{{ project.solution|linebreaksbr }}</p>
+
+      <h2 class="h5 text-primary">The Result</h2>
+      <p class="mb-4">{{ project.result|linebreaksbr }}</p>
+
+      {% if project.images.all %}
+      <div class="row g-3 mt-3">
+        {% for img in project.images.all %}
+        <div class="col-md-6">
+          <figure class="figure">
+            <img src="{{ img.image.url }}" alt="{{ img.caption|default:project.title }}" class="img-fluid rounded border" />
+            {% if img.caption %}<figcaption class="figure-caption">{{ img.caption }}</figcaption>{% endif %}
+          </figure>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card shadow-sm db-accent-border">
+        <div class="card-body">
+          <h2 class="h6 text-primary mb-3">Project Details</h2>
+          {% if project.completion_date %}
+          <p class="small mb-2"><strong>Completed:</strong> {{ project.completion_date|date:"F Y" }}</p>
+          {% endif %}
+          {% if project.project_url %}
+          <p class="small mb-3"><a href="{{ project.project_url }}" target="_blank" rel="noopener noreferrer">Visit Live Project</a></p>
+          {% endif %}
+          <a href="{{ frontend_url }}/register" class="btn btn-primary w-100">Build Something Similar</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+

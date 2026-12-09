@@ -1,0 +1,78 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}{{ site_settings.site_name }} — {{ site_settings.tagline }}{% endblock %}</title>
+    <meta name="description" content="{% block meta_description %}{{ site_settings.meta_description }}{% endblock %}" />
+
+    <!-- Open Graph -->
+    <meta property="og:site_name" content="{{ site_settings.site_name }}" />
+    <meta property="og:type" content="{% block og_type %}website{% endblock %}" />
+    <meta property="og:title" content="{% block og_title %}{{ site_settings.site_name }}{% endblock %}" />
+    <meta property="og:description" content="{% block og_description %}{{ site_settings.meta_description }}{% endblock %}" />
+    <meta property="og:url" content="{{ request.build_absolute_uri }}" />
+    {% if site_settings.og_image %}
+    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ site_settings.og_image.url }}" />
+    {% endif %}
+
+    <link rel="stylesheet" href="{% static 'css/devbridge.css' %}" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "ProfessionalService",
+        "name": "{{ site_settings.site_name|escapejs }}",
+        "description": "{{ site_settings.meta_description|escapejs }}",
+        "url": "{{ request.scheme }}://{{ request.get_host }}/"
+      }
+    </script>
+  </head>
+  <body class="d-flex flex-column min-vh-100">
+    <a class="visually-hidden-focusable p-2 bg-primary text-white" href="#main-content">Skip to main content</a>
+
+    <header class="border-bottom bg-white sticky-top">
+      <nav class="navbar navbar-expand-lg container py-3" aria-label="Main navigation">
+        <a class="navbar-brand fw-bold text-primary fs-4" href="{% url 'public:home' %}">
+          {{ site_settings.site_name }}
+        </a>
+        <div class="d-flex flex-wrap align-items-center gap-3 ms-auto">
+          <a class="nav-link text-dark" href="{% url 'public:home' %}">Home</a>
+          <a class="nav-link text-dark" href="{% url 'public:about' %}">About</a>
+          <a class="nav-link text-dark" href="{% url 'public:services' %}">Services</a>
+          <a class="nav-link text-dark" href="{% url 'public:portfolio' %}">Portfolio</a>
+          <a class="nav-link text-dark" href="{% url 'public:process' %}">Process &amp; FAQ</a>
+          <a class="nav-link text-dark" href="{% url 'public:contact' %}">Contact</a>
+          <a class="btn btn-outline-primary btn-sm" href="{{ frontend_url }}/login">Client Login</a>
+          <a class="btn btn-primary btn-sm" href="{{ frontend_url }}/register">Start a Project</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="main-content" class="flex-grow-1">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="bg-primary text-white py-5 mt-5">
+      <div class="container">
+        <div class="row g-4 align-items-center">
+          <div class="col-md-6">
+            <h2 class="h5 fw-bold mb-1">{{ site_settings.site_name }}</h2>
+            <p class="mb-2 opacity-75 small">{{ site_settings.tagline }}</p>
+            <p class="mb-0 small opacity-75">Expected response: {{ site_settings.expected_response_time_text }}</p>
+          </div>
+          <div class="col-md-6 text-md-end">
+            <div class="d-flex flex-wrap gap-3 justify-content-md-end small">
+              <a class="text-white text-decoration-none" href="{% url 'public:services' %}">Services</a>
+              <a class="text-white text-decoration-none" href="{% url 'public:portfolio' %}">Portfolio</a>
+              <a class="text-white text-decoration-none" href="{% url 'public:process' %}">Process &amp; FAQ</a>
+              <a class="text-white text-decoration-none" href="{% url 'public:contact' %}">Contact</a>
+              <a class="text-white text-decoration-none" href="{{ frontend_url }}/login">Client Portal</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
+

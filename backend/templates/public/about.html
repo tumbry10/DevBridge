@@ -1,0 +1,75 @@
+{% extends "public/base.html" %}
+
+{% block title %}About — {{ site_settings.site_name }}{% endblock %}
+{% block og_title %}About — {{ site_settings.site_name }}{% endblock %}
+
+{% block content %}
+<section class="db-surface-cream py-5 border-bottom">
+  <div class="container">
+    <h1 class="h2 text-primary fw-bold mb-2">
+      {% if engineer_profile %}{{ engineer_profile.display_name }}{% else %}About {{ site_settings.site_name }}{% endif %}
+    </h1>
+    {% if engineer_profile %}
+    <p class="lead text-muted mb-3">{{ engineer_profile.professional_title }}{% if engineer_profile.location %} · {{ engineer_profile.location }}{% endif %}</p>
+    <p class="mb-0" style="max-width: 72ch;">{{ engineer_profile.biography }}</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="container py-5">
+  <div class="row g-5">
+    <div class="col-lg-7">
+      {% if engineer_profile and engineer_profile.approach_summary %}
+      <h2 class="h4 text-primary mb-3">Engineering Approach</h2>
+      <p class="text-muted mb-5">{{ engineer_profile.approach_summary }}</p>
+      {% endif %}
+
+      <h2 class="h4 text-primary mb-3">Experience</h2>
+      {% for exp in experiences %}
+      <div class="border-start border-3 border-primary ps-3 mb-4">
+        <h3 class="h6 fw-bold mb-0">{{ exp.role_title }}</h3>
+        <p class="small text-muted mb-1">
+          {{ exp.organisation }}{% if exp.location %} · {{ exp.location }}{% endif %} ·
+          {{ exp.start_date|date:"M Y" }} – {% if exp.end_date %}{{ exp.end_date|date:"M Y" }}{% else %}Present{% endif %}
+        </p>
+        <p class="small mb-0">{{ exp.summary }}</p>
+      </div>
+      {% empty %}
+      <p class="text-muted small">Experience entries can be managed in Django Admin.</p>
+      {% endfor %}
+
+      <h2 class="h4 text-primary mt-5 mb-3">Education</h2>
+      {% for edu in education_list %}
+      <div class="mb-3">
+        <h3 class="h6 fw-bold mb-0">{{ edu.qualification }}</h3>
+        <p class="small text-muted mb-1">
+          {{ edu.institution }} · {{ edu.start_year }}{% if edu.end_year %} – {{ edu.end_year }}{% endif %}
+        </p>
+        {% if edu.summary %}<p class="small mb-0">{{ edu.summary }}</p>{% endif %}
+      </div>
+      {% empty %}
+      <p class="text-muted small">Education entries can be managed in Django Admin.</p>
+      {% endfor %}
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card shadow-sm db-accent-border">
+        <div class="card-body">
+          <h2 class="h5 text-primary mb-3">Technical Skills</h2>
+          {% for category, skills in skills_by_category.items %}
+          <h3 class="h6 text-muted mt-3">{{ category }}</h3>
+          <div class="d-flex flex-wrap gap-2">
+            {% for skill in skills %}
+            <span class="badge text-bg-light border">{{ skill.name }}</span>
+            {% endfor %}
+          </div>
+          {% empty %}
+          <p class="small text-muted mb-0">Skills can be added in Django Admin.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+

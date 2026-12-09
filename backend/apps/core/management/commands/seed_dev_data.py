@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -7,6 +7,19 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.services import create_engineer_account, register_client
+from apps.content.models import (
+    FAQ,
+    Education,
+    Experience,
+    IntakeQuestion,
+    PortfolioProject,
+    Service,
+    ServiceCategory,
+    SiteSettings,
+    Skill,
+    Technology,
+    Testimonial,
+)
 from apps.engagements.models import ServiceRequest
 from apps.engagements.services import create_service_request
 from apps.proposals.services import accept_proposal, create_proposal, send_proposal
@@ -67,6 +80,7 @@ class Command(BaseCommand):
                     "Sample service requests already exist — skipping workflow seed."
                 )
             )
+            self._seed_public_content()
             return
 
         # 1. Submitted request awaiting review
@@ -153,8 +167,132 @@ class Command(BaseCommand):
             client=client2, proposal=prop_won, comments="Approved to start immediately."
         )
 
+        self._seed_public_content()
+
         self.stdout.write(
             self.style.SUCCESS(
                 "Seeded local dev data successfully (password for dev accounts: DevBridge!123)."
             )
         )
+
+    def _seed_public_content(self) -> None:
+        if not SiteSettings.objects.exists():
+            SiteSettings.objects.create(
+                site_name="DevBridge",
+                tagline="Connecting business needs with software engineering solutions.",
+                expected_response_time_text="Within 1 business day (Monday–Friday, CAT)",
+            )
+
+        if Service.objects.exists():
+            return
+
+        cat_web, _ = ServiceCategory.objects.get_or_create(
+            slug="web-applications",
+            defaults={"name": "Web Applications", "display_order": 1},
+        )
+        cat_api, _ = ServiceCategory.objects.get_or_create(
+            slug="apis-integrations",
+            defaults={"name": "APIs & Integrations", "display_order": 2},
+        )
+
+        svc_portal = Service.objects.create(
+            category=cat_web,
+            title="Custom Client & Operations Portals",
+            slug="custom-client-portals",
+            summary="Role-based web applications that replace spreadsheets and manual email workflows.",
+            description="End-to-end architecture, database design, REST APIs, and responsive UI tailored to your team.",
+            deliverables_summary="Production codebase, database schema, automated tests, and deployment handover.",
+            starting_price=Decimal("3500.00"),
+            currency="USD",
+            estimated_days=30,
+            is_featured=True,
+            is_published=True,
+            display_order=1,
+        )
+        IntakeQuestion.objects.create(
+            service=svc_portal,
+            label="Who are the primary user roles for this portal?",
+            field_type=IntakeQuestion.FieldType.TEXTAREA,
+            is_required=True,
+            sort_order=1,
+        )
+        Service.objects.create(
+            category=cat_api,
+            title="Backend APIs & System Integration",
+            slug="backend-apis-integrations",
+            summary="Reliable Django REST APIs connecting internal tools, ERPs, and third-party services.",
+            description="Clean, well-documented APIs with transactional integrity, throttling, and observability.",
+            deliverables_summary="OpenAPI 3 specification, automated test suite, and integration runbook.",
+            starting_price=Decimal("2200.00"),
+            currency="USD",
+            estimated_days=20,
+            is_featured=True,
+            is_published=True,
+            display_order=2,
+        )
+
+        tech_django, _ = Technology.objects.get_or_create(
+            slug="django", defaults={"name": "Django", "category": "Backend"}
+        )
+        tech_react, _ = Technology.objects.get_or_create(
+            slug="react", defaults={"name": "React", "category": "Frontend"}
+        )
+        tech_mysql, _ = Technology.objects.get_or_create(
+            slug="mysql", defaults={"name": "MySQL 8", "category": "Database"}
+        )
+
+        p1 = PortfolioProject.objects.create(
+            title="Multi-Branch Inventory & Reorder Platform",
+            slug="multi-branch-inventory-platform",
+            summary="Centralised stock visibility and automated reorder alerts across 5 retail locations.",
+            problem="Branch managers tracked stock in disconnected spreadsheets, causing frequent stockouts.",
+            solution="Designed a MySQL-backed Django modular monolith with real-time branch dashboards and alerts.",
+            result="Eliminated manual stock reconciliation and reduced stockouts by 35% in the first quarter.",
+            client_label="Regional Retail Group",
+            completion_date=date(2026, 4, 15),
+            is_featured=True,
+            is_published=True,
+            display_order=1,
+        )
+        p1.technologies.add(tech_django, tech_react, tech_mysql)
+
+        for idx, (name, cat) in enumerate(
+            [("Python / Django", "Backend"), ("MySQL 8", "Database"), ("React / Vite", "Frontend")],
+            start=1,
+        ):
+            Skill.objects.get_or_create(name=name, defaults={"category": cat, "display_order": idx})
+
+        Experience.objects.get_or_create(
+            role_title="Independent Software Engineer",
+            organisation="DevBridge",
+            defaults={
+                "location": "Harare, Zimbabwe",
+                "start_date": date(2023, 1, 1),
+                "summary": "Partnering with businesses to design and deliver reliable web systems and APIs.",
+                "is_published": True,
+            },
+        )
+        Education.objects.get_or_create(
+            qualification="BSc (Hons) Software Engineering",
+            institution="Harare Institute of Technology",
+            defaults={"start_year": 2018, "end_year": 2022, "is_published": True},
+        )
+        Testimonial.objects.get_or_create(
+            author_name="Tendai Moyo",
+            defaults={
+                "author_role": "Operations Director",
+                "company": "Savannah Logistics",
+                "quote": "Clear milestones, dependable engineering, and zero surprises from proposal to handover.",
+                "portfolio_project": p1,
+                "is_published": True,
+            },
+        )
+        FAQ.objects.get_or_create(
+            question="How do engagements begin?",
+            defaults={
+                "answer": "Start with a short project request or general enquiry. Within one business day we clarify goals and share a written proposal with scope and milestones.",
+                "category": "Getting Started",
+                "is_published": True,
+            },
+        )
+        self.stdout.write("Seeded sample public website content.")

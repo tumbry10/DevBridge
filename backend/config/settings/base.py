@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.sitemaps",
     # Third-party
     "rest_framework",
     "drf_spectacular",
@@ -67,6 +68,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "apps.content.context_processors.site_context",
             ],
         },
     },
@@ -122,6 +124,7 @@ DEFAULT_CURRENCY = config("DEFAULT_CURRENCY", default="USD")
 # Static, public media, and private media
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"]
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -168,6 +171,7 @@ REST_FRAMEWORK = {
         "user": "300/minute",
         "auth_login": "10/minute",
         "auth_register": "10/minute",
+        "public_enquiry": "10/minute",
     },
 }
 

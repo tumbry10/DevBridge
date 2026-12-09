@@ -37,6 +37,13 @@ class ServiceRequest(UUIDModel, TimestampedModel):
     )
     guest_email = models.EmailField(max_length=254, blank=True, default="")
     guest_name = models.CharField(max_length=150, blank=True, default="")
+    service = models.ForeignKey(
+        "content.Service",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="service_requests",
+    )
     title = models.CharField(max_length=200)
     description = models.TextField()
     requirements = models.TextField(blank=True, default="")
@@ -100,3 +107,40 @@ class RequestStatusHistory(models.Model):
 
     def __str__(self) -> str:
         return f"{self.request.reference}: {self.previous_status} -> {self.new_status}"
+
+
+class Enquiry(UUIDModel):
+    """Public contact enquiry with UTM attribution, consent, and conversion link."""
+
+    class Status(models.TextChoices):
+        NEW = "NEW", "New"
+        REPLIED = "REPLIED", "Replied"
+        CONVERTED = "CONVERTED", "Converted"
+        ARCHIVED = "ARCHIVED", "Archived"
+
+    reference = models.CharField(max_length=20, unique=True, db_index=True)
+    name = models.CharField(max_length=150)
+    email = models.EmailField(max_length=254)
+    company = models.CharField(max_length=150, blank=True, default="")
+    subject = models.CharField(max_length=200)
+    message = models.TextField()
+    utm_source = models.CharField(max_length=100, blank=True, default="")
+    utm_medium = models.CharField(max_length=100, blank=True, default="")
+    utm_campaign = models.CharField(max_length=100, blank=True, default="")
+    consent_given_at = models.DateTimeField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.NEW)
+    converted_request = models.OneToOneField(
+        ServiceRequest,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="source_enquiry",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name_plural = "Enquiries"
+
+    def __str__(self) -> str:
+        return f"{self.reference} — {self.subject}"

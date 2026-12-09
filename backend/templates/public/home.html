@@ -1,0 +1,107 @@
+{% extends "public/base.html" %}
+
+{% block content %}
+<section class="db-surface-cream py-5 border-bottom">
+  <div class="container py-4">
+    <div class="row align-items-center g-4">
+      <div class="col-lg-8">
+        {% if engineer_profile %}
+        <span class="badge text-bg-warning text-dark mb-3">
+          {{ engineer_profile.get_availability_status_display }}{% if engineer_profile.availability_note %} · {{ engineer_profile.availability_note }}{% endif %}
+        </span>
+        {% endif %}
+        <h1 class="display-5 fw-bold text-primary mb-3">{{ site_settings.tagline }}</h1>
+        <p class="lead text-muted mb-4">{{ site_settings.meta_description }}</p>
+        <div class="d-flex flex-wrap gap-3">
+          <a href="{{ frontend_url }}/register" class="btn btn-primary btn-lg">Start a Project</a>
+          <a href="{% url 'public:portfolio' %}" class="btn btn-outline-primary btn-lg">View Case Studies</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="container py-5">
+  <div class="d-flex justify-content-between align-items-end mb-4">
+    <div>
+      <h2 class="h3 text-primary mb-1">Featured Services</h2>
+      <p class="text-muted mb-0">Focused software engineering engagements with clear scope and milestones.</p>
+    </div>
+    <a href="{% url 'public:services' %}" class="btn btn-outline-primary btn-sm">All Services</a>
+  </div>
+  <div class="row g-4">
+    {% for service in featured_services %}
+    <div class="col-md-4">
+      <div class="card h-100 shadow-sm db-accent-border">
+        <div class="card-body d-flex flex-column">
+          <span class="badge text-bg-light border align-self-start mb-2">{{ service.category.name }}</span>
+          <h3 class="h5 text-primary">{{ service.title }}</h3>
+          <p class="text-muted small flex-grow-1">{{ service.summary }}</p>
+          <div class="d-flex justify-content-between align-items-center mt-3">
+            {% if service.starting_price %}
+            <span class="small fw-semibold">From {{ service.currency }} {{ service.starting_price }}</span>
+            {% else %}
+            <span class="small text-muted">Custom quote</span>
+            {% endif %}
+            <a href="{{ service.get_absolute_url }}" class="btn btn-outline-primary btn-sm">Details</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% empty %}
+    <div class="col-12"><p class="text-muted">Services will be published soon.</p></div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="db-surface-cream py-5 border-top border-bottom">
+  <div class="container">
+    <div class="d-flex justify-content-between align-items-end mb-4">
+      <div>
+        <h2 class="h3 text-primary mb-1">Selected Case Studies</h2>
+        <p class="text-muted mb-0">Real problems solved with clean architecture and measurable results.</p>
+      </div>
+      <a href="{% url 'public:portfolio' %}" class="btn btn-outline-primary btn-sm">All Case Studies</a>
+    </div>
+    <div class="row g-4">
+      {% for item in featured_portfolio %}
+      <div class="col-md-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body d-flex flex-column">
+            <h3 class="h5 text-primary">{{ item.title }}</h3>
+            <p class="small text-muted flex-grow-1">{{ item.summary }}</p>
+            <div class="d-flex flex-wrap gap-1 mb-3">
+              {% for tech in item.technologies.all %}
+              <span class="badge text-bg-light border">{{ tech.name }}</span>
+              {% endfor %}
+            </div>
+            <a href="{{ item.get_absolute_url }}" class="btn btn-outline-primary btn-sm align-self-start">Read Case Study</a>
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="col-12"><p class="text-muted">Case studies coming soon.</p></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{% if testimonials %}
+<section class="container py-5">
+  <h2 class="h3 text-primary mb-4">Client Testimonials</h2>
+  <div class="row g-4">
+    {% for t in testimonials %}
+    <div class="col-md-4">
+      <blockquote class="card h-100 shadow-sm p-4 mb-0">
+        <p class="mb-3">“{{ t.quote }}”</p>
+        <footer class="small text-muted mt-auto">
+          <strong>{{ t.author_name }}</strong>{% if t.author_role %}, {{ t.author_role }}{% endif %}{% if t.company %} · {{ t.company }}{% endif %}
+        </footer>
+      </blockquote>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+

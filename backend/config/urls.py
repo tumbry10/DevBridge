@@ -1,11 +1,15 @@
 """Root URL configuration for DevBridge."""
 
 from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
+from django.contrib.sitemaps.views import sitemap
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView
 
 from apps.accounts.views import profile_delete_request, profile_export
+from apps.content.sitemaps import PortfolioSitemap, ServiceSitemap, StaticViewSitemap
+from apps.content.views import robots_txt_view
 from apps.core.views import health_check
 from apps.notifications.views import notification_preferences
 from apps.projects.views import (
@@ -20,10 +24,19 @@ admin_url = settings.ADMIN_URL_PATH.lstrip("/")
 if not admin_url.endswith("/"):
     admin_url = f"{admin_url}/"
 
+sitemaps = {
+    "static": StaticViewSitemap,
+    "services": ServiceSitemap,
+    "portfolio": PortfolioSitemap,
+}
+
 urlpatterns = [
     path(admin_url, admin.site.urls),
     path("health/", health_check, name="health-check"),
+    path("sitemap.xml", sitemap, {"sitemaps": sitemaps}, name="sitemap"),
+    path("robots.txt", robots_txt_view, name="robots-txt"),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="api-schema"),
+    path("api/v1/public/", include("apps.content.api_urls")),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/profile/notifications/", notification_preferences, name="profile-notifications"),
     path("api/v1/profile/export/", profile_export, name="profile-export"),
@@ -59,4 +72,8 @@ urlpatterns = [
     path("api/v1/documents/", include("apps.documents.urls")),
     path("api/v1/notifications/", include("apps.notifications.urls")),
     path("api/v1/workspace/audit-logs/", include("apps.audit_logs.urls")),
+    path("", include("apps.content.urls")),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

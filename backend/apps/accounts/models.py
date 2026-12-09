@@ -131,6 +131,7 @@ class EngineerProfile(TimestampedModel):
     profile_image = models.ImageField(upload_to="profiles/", null=True, blank=True)
     contact_email = models.EmailField(blank=True, default="")
     professional_links = models.JSONField(default=dict, blank=True)
+    skills = models.ManyToManyField("content.Skill", blank=True, related_name="engineers")
 
     def __str__(self) -> str:
         return self.display_name

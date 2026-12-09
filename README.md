@@ -15,6 +15,8 @@ DevBridge is a client intake, proposal, and project-delivery platform built as a
 - **In-App Notifications, Preferences & Email Outbox:** Event-driven in-app `Notification` (`/api/v1/notifications/`), `NotificationPreference` (`/api/v1/profile/notifications/` with locked security events), and database-backed `EmailOutbox` with bounded retry backoff.
 - **Client Privacy (POPIA/GDPR):** Self-service client data export (`/api/v1/profile/export/`) and confirmed PII anonymisation (`/api/v1/profile/delete-request/`) preserving business records and audit logs.
 - **Scheduled Maintenance Commands:** `process_email_outbox`, `expire_proposals`, and `purge_unverified_requests`.
+- **Server-Rendered Public Website & Django Admin CMS:** SEO-ready Django template pages (`/`, `/about/`, `/services/`, `/portfolio/`, `/process/`, `/contact/`), Open Graph tags, JSON-LD structured data, `/sitemap.xml`, `/robots.txt`, and public read/enquiry APIs (`/api/v1/public/*`) styled with shared compiled Bootstrap 5 SCSS design tokens and managed via customised Django Admin (`/manage-devbridge/`).
+- **General Enquiries & Anti-Spam:** Contact form and `POST /api/v1/public/enquiries/` generating `ENQ-YYYY-NNNN` references with UTM attribution, consent capture, honeypot protection, DRF throttling, Cloudflare Turnstile hook, and engineer notifications.
 - **Health Check & Admin Isolation:** `/health/` endpoint verifying MySQL connectivity and non-default Django Admin path configurable via `.env`.
 - **Single React JS SPA (`/portal/*` & `/workspace/*`):** Vite dev proxy for same-origin session cookies and CSRF protection, Axios client with centralized error normalization, TanStack Query, role-aware route guards, shared Bootstrap 5 SCSS design tokens, and working client portal & engineer workspace views.
 
@@ -67,6 +69,7 @@ Django runs at `http://127.0.0.1:8000` (health check at `/health/`, API schema a
 ```powershell
 cd frontend
 npm.cmd install
+npm.cmd run build:public-css # Compile shared Bootstrap 5 SCSS tokens for Django public templates
 Copy-Item .env.example .env
 npm.cmd run dev
 ```

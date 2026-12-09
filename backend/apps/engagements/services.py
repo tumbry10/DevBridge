@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import json
+import urllib.parse
+import urllib.request
 from datetime import date, timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.audit_logs.services import record_audit_log
-from apps.core.exceptions import ConflictError, ForbiddenError
+from apps.core.exceptions import ConflictError, ForbiddenError, ValidationDomainError
 from apps.core.models import ReferenceCounter
 from apps.core.services import generate_reference
-from apps.engagements.models import RequestStatusHistory, ServiceRequest
+from apps.engagements.models import Enquiry, RequestStatusHistory, ServiceRequest
 from apps.notifications.services import dispatch_notification
 
 S = ServiceRequest.Status
@@ -281,3 +285,103 @@ def purge_unverified_requests(*, older_than_days: int = 7) -> int:
             metadata={"purged_count": count, "older_than_days": older_than_days},
         )
     return count
+
+
+def verify_turnstile_token(token: str, remote_ip: str | None = None) -> bool:
+    """Verify Cloudflare Turnstile token when secret key is configured (no-op locally)."""
+    secret = getattr(settings, "TURNSTILE_SECRET_KEY", "") or ""
+    if not secret:
+        return True
+    if not token:
+        return False
+
+    payload = urllib.parse.urlencode(
+        {"secret": secret, "response": token, "remoteip": remote_ip or ""}
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        data=payload,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return bool(data.get("success"))
+    except Exception:
+        return False
+
+
+def submit_enquiry(
+    *,
+    name: str,
+    email: str,
+    subject: str,
+    message: str,
+    consent: bool,
+    company: str = "",
+    honeypot: str = "",
+    turnstile_token: str = "",
+    utm_source: str = "",
+    utm_medium: str = "",
+    utm_campaign: str = "",
+    ip_address: str | None = None,
+) -> Enquiry:
+    """Validate and persist a public general enquiry, notifying the engineer."""
+    if (honeypot or "").strip():
+        raise ValidationDomainError(
+            "Unable to process enquiry.",
+            code="SPAM_DETECTED",
+            fields={"website": ["Invalid submission."]},
+        )
+
+    if not consent:
+        raise ValidationDomainError(
+            "Consent is required to submit an enquiry.",
+            fields={"consent": ["You must agree to be contacted regarding this enquiry."]},
+        )
+
+    if not verify_turnstile_token(turnstile_token, ip_address):
+        raise ValidationDomainError(
+            "Bot verification failed. Please try again.",
+            code="TURNSTILE_FAILED",
+            fields={"turnstile_token": ["Verification failed."]},
+        )
+
+    with transaction.atomic():
+        reference = generate_reference(ReferenceCounter.Prefix.ENQUIRY)
+        enquiry = Enquiry.objects.create(
+            reference=reference,
+            name=name.strip(),
+            email=email.strip().lower(),
+            company=company.strip(),
+            subject=subject.strip(),
+            message=message.strip(),
+            utm_source=utm_source.strip()[:100],
+            utm_medium=utm_medium.strip()[:100],
+            utm_campaign=utm_campaign.strip()[:100],
+            consent_given_at=timezone.now(),
+            status=Enquiry.Status.NEW,
+        )
+
+        record_audit_log(
+            actor=None,
+            action="PUBLIC_ENQUIRY_SUBMITTED",
+            object_type="Enquiry",
+            object_id=enquiry.public_id,
+            description=f"Public enquiry {reference} submitted by {enquiry.email}.",
+            metadata={"reference": reference, "utm_source": enquiry.utm_source},
+            ip_address=ip_address,
+        )
+
+        engineer = User.objects.filter(role=User.Role.ENGINEER, is_active=True).first()
+        if engineer:
+            dispatch_notification(
+                recipient=engineer,
+                event_type="PUBLIC_ENQUIRY_SUBMITTED",
+                title=f"New enquiry {reference}: {enquiry.subject}",
+                message=f"From {enquiry.name} ({enquiry.email}):\n\n{enquiry.message}",
+                deep_link="/workspace/enquiries",
+                email_subject=f"DevBridge Enquiry {reference}: {enquiry.subject}",
+            )
+
+        return enquiry
