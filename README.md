@@ -1,0 +1,84 @@
+# DevBridge
+
+**Connecting business needs with software engineering solutions.**
+
+DevBridge is a client intake, proposal, and project-delivery platform built as a modular monolith with **Django 5.2 LTS + Django REST Framework**, **MySQL 8**, and a **React (Vite) SPA** styled with **Bootstrap 5** via shared SCSS design tokens.
+
+## Features
+
+- **Modular Django 5.2 + DRF Backend:** Split environment settings (`base`, `dev`, `test`, `prod`), standardized JSON error envelope (`{"error": {"code", "message", "fields"}}`), page-number pagination, UUID public identifiers, and OpenAPI 3 schema (`/api/v1/schema/`).
+- **Concurrency-Safe Reference Generator:** Yearly-resetting `ReferenceCounter` (`ENQ`, `REQ`, `PRP`, `PRJ`, `CHG`) locked via `SELECT ... FOR UPDATE` on MySQL 8 InnoDB.
+- **Role-Based Session + CSRF Authentication:** Custom email-based `User` model (`CLIENT` and single `ENGINEER` roles), `ClientProfile`, `EngineerProfile`, `MagicLinkToken`, single-engineer provisioning (`create_engineer`), and queryset-level ownership scoping (`scope_for_user`).
+- **Health Check & Admin Isolation:** `/health/` endpoint verifying MySQL connectivity and non-default Django Admin path configurable via `.env`.
+- **Single React JS SPA (`/portal/*` & `/workspace/*`):** Vite dev proxy for same-origin session cookies and CSRF protection, Axios client with centralized error normalization, TanStack Query, role-aware route guards, and shared Bootstrap 5 SCSS design tokens.
+
+## Prerequisites
+
+- **Python 3.12**
+- **Node.js 22+ LTS** and npm
+- **MySQL 8.0** (InnoDB, `utf8mb4`)
+- **Git**
+
+## Local Setup (Windows PowerShell)
+
+### 1. Clone the repository
+
+```powershell
+git clone <repository-url>
+cd DevBridge
+```
+
+### 2. Configure MySQL 8
+
+Create a `utf8mb4` database (and grant privileges for the Django test database):
+
+```sql
+CREATE DATABASE devbridge_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+### 3. Backend setup
+
+```powershell
+cd backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+Copy-Item .env.example .env
+# Edit backend\.env with your local MySQL credentials and SECRET_KEY
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py create_engineer
+.\.venv\Scripts\python.exe manage.py runserver
+```
+
+Django runs at `http://127.0.0.1:8000` (health check at `/health/`, API schema at `/api/v1/schema/`).
+
+### 4. Frontend setup
+
+```powershell
+cd frontend
+npm.cmd install
+Copy-Item .env.example .env
+npm.cmd run dev
+```
+
+Vite runs at `http://localhost:5173` and proxies `/api/*` and `/health/` to Django (`http://127.0.0.1:8000`) for same-origin session cookies and CSRF protection.
+
+## Running Tests & Quality Checks
+
+### Backend (MySQL 8)
+
+```powershell
+backend\.venv\Scripts\python.exe backend\manage.py test --settings=config.settings.test
+backend\.venv\Scripts\ruff.exe check backend
+backend\.venv\Scripts\black.exe --check backend
+```
+
+### Frontend
+
+```powershell
+cd frontend
+npm.cmd run lint
+npm.cmd run test
+npm.cmd run build
+```
+

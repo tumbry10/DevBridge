@@ -1,0 +1,25 @@
+// DevBridge Shared Design Tokens (reused by React SPA and Django public templates)
+$db-forest: #123d2b;
+$db-cream: #f5eedc;
+$db-gold: #c6a04a;
+$db-charcoal: #242424;
+$db-white: #ffffff;
+
+// Bootstrap 5 variable overrides
+$primary: $db-forest;
+$secondary: #4a5d54;
+$warning: $db-gold;
+$light: $db-cream;
+$dark: $db-charcoal;
+
+$body-bg: $db-white;
+$body-color: $db-charcoal;
+$border-radius: 0.5rem;
+$border-radius-lg: 0.75rem;
+$font-family-sans-serif:
+  'Inter',
+  system-ui,
+  -apple-system,
+  'Segoe UI',
+  Roboto,
+  sans-serif;

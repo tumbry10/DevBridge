@@ -1,0 +1,190 @@
+from io import StringIO
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.accounts.models import ClientProfile, EngineerProfile, User
+from apps.accounts.permissions import IsClient, IsEngineer
+from apps.accounts.services import create_engineer_account, register_client
+from apps.core.exceptions import ConflictError
+from apps.core.scoping import scope_for_user
+
+
+class AccountServiceTests(TestCase):
+    def test_create_engineer_enforces_single_engineer(self):
+        engineer = create_engineer_account(
+            email="eng@devbridge.local",
+            password="StrongPassword!123",
+            display_name="Lead Engineer",
+        )
+        self.assertEqual(engineer.role, User.Role.ENGINEER)
+        self.assertTrue(engineer.is_staff)
+        self.assertTrue(engineer.is_superuser)
+        self.assertTrue(EngineerProfile.objects.filter(user=engineer).exists())
+
+        with self.assertRaises(ConflictError):
+            create_engineer_account(
+                email="second@devbridge.local",
+                password="StrongPassword!123",
+                display_name="Second Engineer",
+            )
+
+    def test_create_engineer_management_command(self):
+        out = StringIO()
+        call_command(
+            "create_engineer",
+            email="owner@devbridge.local",
+            password="StrongPassword!123",
+            display_name="DevBridge Owner",
+            stdout=out,
+        )
+        self.assertIn("owner@devbridge.local", out.getvalue())
+
+        with self.assertRaises(CommandError):
+            call_command(
+                "create_engineer",
+                email="other@devbridge.local",
+                password="StrongPassword!123",
+                display_name="Other",
+            )
+
+    def test_register_client_supports_optional_password(self):
+        client_user = register_client(
+            email="magic@example.com",
+            full_name="Magic Client",
+        )
+        self.assertEqual(client_user.role, User.Role.CLIENT)
+        self.assertFalse(client_user.has_usable_password())
+        self.assertTrue(ClientProfile.objects.filter(user=client_user).exists())
+
+
+class SessionAuthApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient(enforce_csrf_checks=True)
+        self.engineer = create_engineer_account(
+            email="engineer@devbridge.local",
+            password="StrongPassword!123",
+            display_name="Engineer One",
+        )
+
+    def _get_csrf_token(self) -> str:
+        res = self.client.get("/api/v1/auth/csrf/")
+        self.assertEqual(res.status_code, 200)
+        return res.cookies["csrftoken"].value
+
+    def test_me_requires_authentication(self):
+        res = self.client.get("/api/v1/auth/me/")
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.json()["error"]["code"], "AUTHENTICATION_FAILED")
+
+    def test_register_login_me_logout_with_csrf(self):
+        csrf_token = self._get_csrf_token()
+
+        # Register without CSRF header must fail
+        no_csrf = self.client.post(
+            "/api/v1/auth/register/",
+            {
+                "email": "alice@example.com",
+                "full_name": "Alice Smith",
+                "password": "StrongPassword!123",
+            },
+            format="json",
+        )
+        self.assertEqual(no_csrf.status_code, 403)
+
+        # Register with CSRF header succeeds and logs user in
+        reg = self.client.post(
+            "/api/v1/auth/register/",
+            {
+                "email": "alice@example.com",
+                "full_name": "Alice Smith",
+                "company_name": "Acme Ltd",
+                "password": "StrongPassword!123",
+            },
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(reg.status_code, 201)
+        body = reg.json()
+        self.assertEqual(body["email"], "alice@example.com")
+        self.assertEqual(body["role"], "CLIENT")
+        self.assertNotIn("id", body)
+        self.assertIn("public_id", body)
+
+        # /me returns logged-in client
+        me_res = self.client.get("/api/v1/auth/me/")
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.json()["email"], "alice@example.com")
+
+        # Logout clears session
+        csrf_token = self._get_csrf_token()
+        logout_res = self.client.post(
+            "/api/v1/auth/logout/",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(logout_res.status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/auth/me/").status_code, 403)
+
+        # Engineer login succeeds
+        csrf_token = self._get_csrf_token()
+        login_res = self.client.post(
+            "/api/v1/auth/login/",
+            {
+                "email": "engineer@devbridge.local",
+                "password": "StrongPassword!123",
+            },
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(login_res.status_code, 200)
+        self.assertEqual(login_res.json()["role"], "ENGINEER")
+
+    def test_invalid_or_anonymised_login_returns_generic_error(self):
+        client_user = register_client(
+            email="anon@example.com",
+            full_name="Anon Client",
+            password="StrongPassword!123",
+        )
+        client_user.anonymised_at = timezone.now()
+        client_user.save(update_fields=["anonymised_at"])
+
+        csrf_token = self._get_csrf_token()
+        wrong = self.client.post(
+            "/api/v1/auth/login/",
+            {"email": "nonexistent@example.com", "password": "wrong"},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        anonymised = self.client.post(
+            "/api/v1/auth/login/",
+            {"email": "anon@example.com", "password": "StrongPassword!123"},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(wrong.status_code, 401)
+        self.assertEqual(anonymised.status_code, 401)
+        self.assertEqual(wrong.json()["error"]["message"], anonymised.json()["error"]["message"])
+
+    def test_role_permissions_and_scoping(self):
+        client_a = register_client(email="a@example.com", full_name="Client A")
+        client_b = register_client(email="b@example.com", full_name="Client B")
+
+        class DummyRequest:
+            def __init__(self, user):
+                self.user = user
+
+        self.assertTrue(IsEngineer().has_permission(DummyRequest(self.engineer), None))
+        self.assertFalse(IsEngineer().has_permission(DummyRequest(client_a), None))
+        self.assertTrue(IsClient().has_permission(DummyRequest(client_a), None))
+        self.assertFalse(IsClient().has_permission(DummyRequest(self.engineer), None))
+
+        qs = ClientProfile.objects.all()
+        scoped_a = scope_for_user(qs, client_a, owner_field="user")
+        scoped_eng = scope_for_user(qs, self.engineer, owner_field="user")
+
+        self.assertEqual(list(scoped_a.values_list("user_id", flat=True)), [client_a.id])
+        self.assertEqual(scoped_eng.count(), 2)
+        self.assertNotIn(client_b.id, list(scoped_a.values_list("user_id", flat=True)))

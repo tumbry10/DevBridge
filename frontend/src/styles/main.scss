@@ -1,0 +1,17 @@
+@import './tokens';
+@import 'bootstrap/scss/bootstrap';
+
+body {
+  background-color: $body-bg;
+  color: $body-color;
+  min-height: 100vh;
+}
+
+.db-surface-cream {
+  background-color: $db-cream;
+}
+
+.db-accent-border {
+  border-top: 3px solid $db-gold;
+}
+
