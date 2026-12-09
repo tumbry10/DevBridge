@@ -25,4 +25,3 @@ export function RequireRole({ allowedRole }) {
 
   return <Outlet />;
 }
-

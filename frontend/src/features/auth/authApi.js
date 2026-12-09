@@ -33,4 +33,3 @@ export async function logoutRequest() {
   const response = await apiClient.post('/auth/logout/');
   return response.data;
 }
-

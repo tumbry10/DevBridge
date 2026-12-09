@@ -9,8 +9,10 @@ DevBridge is a client intake, proposal, and project-delivery platform built as a
 - **Modular Django 5.2 + DRF Backend:** Split environment settings (`base`, `dev`, `test`, `prod`), standardized JSON error envelope (`{"error": {"code", "message", "fields"}}`), page-number pagination, UUID public identifiers, and OpenAPI 3 schema (`/api/v1/schema/`).
 - **Concurrency-Safe Reference Generator:** Yearly-resetting `ReferenceCounter` (`ENQ`, `REQ`, `PRP`, `PRJ`, `CHG`) locked via `SELECT ... FOR UPDATE` on MySQL 8 InnoDB.
 - **Role-Based Session + CSRF Authentication:** Custom email-based `User` model (`CLIENT` and single `ENGINEER` roles), `ClientProfile`, `EngineerProfile`, `MagicLinkToken`, single-engineer provisioning (`create_engineer`), and queryset-level ownership scoping (`scope_for_user`).
+- **End-to-End Engagement Lifecycle:** Client service request intake (`/api/v1/requests/`), versioned engineer proposals with deliverables, milestone pricing validation, and single-`SENT` superseding (`/api/v1/proposals/`), and atomic, idempotent proposal acceptance that converts into a single `Project` with copied milestones and dynamically computed progress (`/api/v1/projects/`).
+- **Database-Backed Email Outbox:** Transactional `EmailOutbox` with bounded retry backoff processed via `process_email_outbox` (using Django's console email backend locally).
 - **Health Check & Admin Isolation:** `/health/` endpoint verifying MySQL connectivity and non-default Django Admin path configurable via `.env`.
-- **Single React JS SPA (`/portal/*` & `/workspace/*`):** Vite dev proxy for same-origin session cookies and CSRF protection, Axios client with centralized error normalization, TanStack Query, role-aware route guards, and shared Bootstrap 5 SCSS design tokens.
+- **Single React JS SPA (`/portal/*` & `/workspace/*`):** Vite dev proxy for same-origin session cookies and CSRF protection, Axios client with centralized error normalization, TanStack Query, role-aware route guards, shared Bootstrap 5 SCSS design tokens, and working client portal & engineer workspace views.
 
 ## Prerequisites
 
@@ -47,6 +49,8 @@ Copy-Item .env.example .env
 # Edit backend\.env with your local MySQL credentials and SECRET_KEY
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py create_engineer
+.\.venv\Scripts\python.exe manage.py seed_dev_data       # Optional sample local data
+.\.venv\Scripts\python.exe manage.py process_email_outbox # Deliver queued local emails
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 

@@ -66,4 +66,3 @@ describe('RequireRole', () => {
     expect(screen.getByText('Workspace Screen')).toBeInTheDocument();
   });
 });
-
