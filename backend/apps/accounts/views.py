@@ -8,9 +8,17 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from apps.accounts.permissions import IsClient
 from apps.accounts.serializers import LoginSerializer, RegisterSerializer, UserMeSerializer
-from apps.accounts.services import authenticate_and_login_user, logout_user, register_client
+from apps.accounts.services import (
+    anonymise_client_account,
+    authenticate_and_login_user,
+    export_client_data,
+    logout_user,
+    register_client,
+)
 from apps.accounts.throttles import AuthLoginThrottle, AuthRegisterThrottle
+from apps.core.exceptions import ValidationDomainError
 
 
 def _enforce_csrf(request) -> None:
@@ -86,3 +94,42 @@ def logout_view(request):
     """Log out the current session."""
     logout_user(request)
     return Response({"detail": "Logged out successfully."}, status=status.HTTP_200_OK)
+
+
+def _client_ip(request) -> str | None:
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR")
+
+
+@extend_schema(responses={200: dict})
+@api_view(["POST"])
+@permission_classes([IsClient])
+def profile_export(request):
+    """Export the authenticated client's personal and engagement data."""
+    payload = export_client_data(client=request.user, ip_address=_client_ip(request))
+    return Response(payload, status=status.HTTP_200_OK)
+
+
+@extend_schema(responses={200: dict})
+@api_view(["POST"])
+@permission_classes([IsClient])
+def profile_delete_request(request):
+    """Scrub client PII immediately upon explicit confirmation and log out."""
+    if request.data.get("confirm") is not True:
+        raise ValidationDomainError(
+            "Explicit confirmation is required to anonymise your account.",
+            fields={"confirm": ['Pass {"confirm": true} to confirm account deletion.']},
+        )
+
+    anonymise_client_account(
+        client=request.user,
+        actor=request.user,
+        ip_address=_client_ip(request),
+    )
+    logout_user(request)
+    return Response(
+        {"detail": "Your personal data has been anonymised and your account disabled."},
+        status=status.HTTP_200_OK,
+    )

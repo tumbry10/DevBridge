@@ -188,3 +188,50 @@ class SessionAuthApiTests(TestCase):
         self.assertEqual(list(scoped_a.values_list("user_id", flat=True)), [client_a.id])
         self.assertEqual(scoped_eng.count(), 2)
         self.assertNotIn(client_b.id, list(scoped_a.values_list("user_id", flat=True)))
+
+    def test_client_data_export_and_pii_anonymisation(self):
+        from apps.audit_logs.models import AuditLog
+        from apps.engagements.models import ServiceRequest
+        from apps.engagements.services import create_service_request
+
+        client_user = register_client(
+            email="privacy@example.com",
+            full_name="Privacy Client",
+            company_name="Private Co",
+            password="StrongPassword!123",
+        )
+        req = create_service_request(
+            client=client_user,
+            title="Retained Business Record",
+            description="Must stay intact after anonymisation.",
+        )
+
+        api = APIClient()
+        api.force_authenticate(user=client_user)
+
+        export_res = api.post("/api/v1/profile/export/")
+        self.assertEqual(export_res.status_code, 200)
+        self.assertEqual(export_res.json()["account"]["email"], "privacy@example.com")
+        self.assertEqual(len(export_res.json()["requests"]), 1)
+
+        # Requires explicit confirm=True
+        self.assertEqual(
+            api.post("/api/v1/profile/delete-request/", {}, format="json").status_code, 400
+        )
+
+        del_res = api.post(
+            "/api/v1/profile/delete-request/",
+            {"confirm": True},
+            format="json",
+        )
+        self.assertEqual(del_res.status_code, 200)
+
+        client_user.refresh_from_db()
+        self.assertFalse(client_user.is_active)
+        self.assertIsNotNone(client_user.anonymised_at)
+        self.assertTrue(client_user.email.endswith("@anonymised.local"))
+        self.assertEqual(client_user.client_profile.full_name, "Deleted Client")
+        self.assertEqual(client_user.client_profile.company_name, "")
+        # Business record & audit log preserved
+        self.assertTrue(ServiceRequest.objects.filter(pk=req.pk).exists())
+        self.assertTrue(AuditLog.objects.filter(action="CLIENT_ACCOUNT_ANONYMISED").exists())

@@ -22,4 +22,3 @@ class Command(BaseCommand):
                 f"retried={counts['retried']}, failed={counts['failed']}"
             )
         )
-

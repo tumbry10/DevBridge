@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 
+from apps.core.exceptions import ForbiddenError
 from apps.core.models import TimestampedModel, UUIDModel
 
 
@@ -66,3 +67,36 @@ class ServiceRequest(UUIDModel, TimestampedModel):
 
     def __str__(self) -> str:
         return f"{self.reference} — {self.title}"
+
+
+class RequestStatusHistory(models.Model):
+    """Append-only history of every ServiceRequest status change."""
+
+    request = models.ForeignKey(
+        ServiceRequest,
+        on_delete=models.CASCADE,
+        related_name="status_history",
+    )
+    previous_status = models.CharField(max_length=24, blank=True, default="")
+    new_status = models.CharField(max_length=24)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="request_status_changes",
+    )
+    note = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def delete(self, *args, **kwargs):
+        raise ForbiddenError(
+            "Request status history is append-only and cannot be deleted.",
+            code="HISTORY_IMMUTABLE",
+        )
+
+    def __str__(self) -> str:
+        return f"{self.request.reference}: {self.previous_status} -> {self.new_status}"

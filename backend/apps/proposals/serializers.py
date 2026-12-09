@@ -33,8 +33,29 @@ class ProposalCreateSerializer(serializers.Serializer):
     milestones = ProposalMilestoneInputSerializer(many=True, required=False, default=list)
 
 
+class ProposalUpdateSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200, required=False)
+    scope = serializers.CharField(required=False)
+    assumptions = serializers.CharField(required=False, allow_blank=True)
+    exclusions = serializers.CharField(required=False, allow_blank=True)
+    total_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=0, required=False
+    )
+    currency = serializers.CharField(max_length=3, required=False)
+    estimated_days = serializers.IntegerField(min_value=1, required=False)
+    terms = serializers.CharField(required=False, allow_blank=True)
+    valid_until = serializers.DateField(required=False)
+    deliverables = ProposalDeliverableInputSerializer(many=True, required=False)
+    milestones = ProposalMilestoneInputSerializer(many=True, required=False)
+
+
 class ProposalDecisionSerializer(serializers.Serializer):
     comments = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class ProposalExtendSerializer(serializers.Serializer):
+    valid_until = serializers.DateField()
+    note = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class ProposalDeliverableSerializer(serializers.ModelSerializer):
@@ -82,4 +103,3 @@ class ProposalSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
-

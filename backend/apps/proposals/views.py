@@ -13,13 +13,19 @@ from apps.proposals.models import Proposal
 from apps.proposals.serializers import (
     ProposalCreateSerializer,
     ProposalDecisionSerializer,
+    ProposalExtendSerializer,
     ProposalSerializer,
+    ProposalUpdateSerializer,
 )
 from apps.proposals.services import (
     accept_proposal,
     create_proposal,
     decline_proposal,
+    delete_draft_proposal,
+    extend_proposal_validity,
     send_proposal,
+    update_draft_proposal,
+    withdraw_proposal,
 )
 
 
@@ -80,20 +86,53 @@ def request_proposals(request, request_public_id):
     proposal = create_proposal(
         engineer=request.user,
         service_request=service_request,
+        ip_address=_client_ip(request),
         **serializer.validated_data,
     )
     return Response(ProposalSerializer(proposal).data, status=status.HTTP_201_CREATED)
 
 
-@extend_schema(responses={200: ProposalSerializer})
-@api_view(["GET"])
+@extend_schema(methods=["GET"], responses={200: ProposalSerializer})
+@extend_schema(
+    methods=["PATCH"], request=ProposalUpdateSerializer, responses={200: ProposalSerializer}
+)
+@extend_schema(methods=["DELETE"], responses={204: None})
+@api_view(["GET", "PATCH", "DELETE"])
 @permission_classes([IsClientOrEngineer])
 def proposal_detail(request, public_id):
-    """Retrieve a single scoped proposal (Draft hidden from clients)."""
+    """Retrieve, edit (Draft only, engineer), or delete (Draft only, engineer) a proposal."""
     proposal = _scoped_proposals(request.user).filter(public_id=public_id).first()
     if proposal is None:
         raise NotFoundError("Proposal not found.")
-    return Response(ProposalSerializer(proposal).data, status=status.HTTP_200_OK)
+
+    if request.method == "GET":
+        return Response(ProposalSerializer(proposal).data, status=status.HTTP_200_OK)
+
+    if not request.user.is_engineer:
+        raise ForbiddenError("Only the engineer can modify or delete proposals.")
+
+    if request.method == "PATCH":
+        serializer = ProposalUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        updated = update_draft_proposal(
+            engineer=request.user,
+            proposal=proposal,
+            data=serializer.validated_data,
+            ip_address=_client_ip(request),
+        )
+        updated = (
+            Proposal.objects.select_related("request", "request__client")
+            .prefetch_related("deliverables", "milestones")
+            .get(pk=updated.pk)
+        )
+        return Response(ProposalSerializer(updated).data, status=status.HTTP_200_OK)
+
+    delete_draft_proposal(
+        engineer=request.user,
+        proposal=proposal,
+        ip_address=_client_ip(request),
+    )
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @extend_schema(responses={200: ProposalSerializer})
@@ -110,8 +149,49 @@ def proposal_send(request, public_id):
     if proposal is None:
         raise NotFoundError("Proposal not found.")
 
-    sent = send_proposal(engineer=request.user, proposal=proposal)
+    sent = send_proposal(engineer=request.user, proposal=proposal, ip_address=_client_ip(request))
     return Response(ProposalSerializer(sent).data, status=status.HTTP_200_OK)
+
+
+@extend_schema(request=ProposalDecisionSerializer, responses={200: ProposalSerializer})
+@api_view(["POST"])
+@permission_classes([IsEngineer])
+def proposal_withdraw(request, public_id):
+    """Withdraw a Sent proposal."""
+    proposal = Proposal.objects.filter(public_id=public_id).first()
+    if proposal is None:
+        raise NotFoundError("Proposal not found.")
+
+    serializer = ProposalDecisionSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    withdrawn = withdraw_proposal(
+        engineer=request.user,
+        proposal=proposal,
+        note=serializer.validated_data.get("comments", ""),
+        ip_address=_client_ip(request),
+    )
+    return Response(ProposalSerializer(withdrawn).data, status=status.HTTP_200_OK)
+
+
+@extend_schema(request=ProposalExtendSerializer, responses={200: ProposalSerializer})
+@api_view(["POST"])
+@permission_classes([IsEngineer])
+def proposal_extend(request, public_id):
+    """Extend valid_until for a Sent or Expired proposal (audited)."""
+    proposal = Proposal.objects.filter(public_id=public_id).first()
+    if proposal is None:
+        raise NotFoundError("Proposal not found.")
+
+    serializer = ProposalExtendSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    extended = extend_proposal_validity(
+        engineer=request.user,
+        proposal=proposal,
+        new_valid_until=serializer.validated_data["valid_until"],
+        note=serializer.validated_data.get("note", ""),
+        ip_address=_client_ip(request),
+    )
+    return Response(ProposalSerializer(extended).data, status=status.HTTP_200_OK)
 
 
 @extend_schema(request=ProposalDecisionSerializer, responses={200: dict})
@@ -169,4 +249,3 @@ def proposal_decline(request, public_id):
         user_agent=request.META.get("HTTP_USER_AGENT", ""),
     )
     return Response(ProposalSerializer(declined).data, status=status.HTTP_200_OK)
-

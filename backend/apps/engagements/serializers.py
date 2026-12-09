@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.engagements.models import ServiceRequest
+from apps.engagements.models import RequestStatusHistory, ServiceRequest
 
 
 class ServiceRequestCreateSerializer(serializers.Serializer):
@@ -14,6 +14,20 @@ class ServiceRequestCreateSerializer(serializers.Serializer):
     )
     timeline = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
     expected_deadline = serializers.DateField(required=False, allow_null=True, default=None)
+
+
+class ServiceRequestTransitionSerializer(serializers.Serializer):
+    target_status = serializers.ChoiceField(choices=ServiceRequest.Status.choices)
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class RequestStatusHistorySerializer(serializers.ModelSerializer):
+    changed_by_email = serializers.EmailField(source="changed_by.email", read_only=True, default="")
+
+    class Meta:
+        model = RequestStatusHistory
+        fields = ["previous_status", "new_status", "changed_by_email", "note", "created_at"]
+        read_only_fields = fields
 
 
 class ServiceRequestSerializer(serializers.ModelSerializer):
@@ -49,3 +63,10 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
             return obj.client.client_profile.full_name
         return obj.guest_name or ""
 
+
+class ServiceRequestDetailSerializer(ServiceRequestSerializer):
+    status_history = RequestStatusHistorySerializer(many=True, read_only=True)
+
+    class Meta(ServiceRequestSerializer.Meta):
+        fields = ServiceRequestSerializer.Meta.fields + ["status_history"]
+        read_only_fields = fields

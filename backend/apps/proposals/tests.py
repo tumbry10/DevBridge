@@ -256,6 +256,76 @@ class ProposalAndProjectFlowTests(TestCase):
             403,
         )
 
+    def test_draft_edit_delete_immutability_withdraw_extend_and_expiry(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        eng_api = APIClient()
+        eng_api.force_authenticate(user=self.engineer)
+
+        # Create draft, edit it, and delete it
+        d1 = eng_api.post(
+            f"/api/v1/requests/{self.req_a.public_id}/proposals/",
+            self._proposal_payload(),
+            format="json",
+        ).json()
+        patched = eng_api.patch(
+            f"/api/v1/proposals/{d1['public_id']}/",
+            {"title": "Updated Draft Title"},
+            format="json",
+        )
+        self.assertEqual(patched.status_code, 200)
+        self.assertEqual(patched.json()["title"], "Updated Draft Title")
+        self.assertEqual(eng_api.delete(f"/api/v1/proposals/{d1['public_id']}/").status_code, 204)
+
+        # Create new draft, send it -> PATCH and DELETE must fail with 409
+        d2 = eng_api.post(
+            f"/api/v1/requests/{self.req_a.public_id}/proposals/",
+            self._proposal_payload(
+                valid_until=(timezone.localdate() - timedelta(days=1)).isoformat()
+            ),
+            format="json",
+        ).json()
+        self.assertEqual(
+            eng_api.post(f"/api/v1/proposals/{d2['public_id']}/send/").status_code, 200
+        )
+        self.assertEqual(
+            eng_api.patch(
+                f"/api/v1/proposals/{d2['public_id']}/", {"title": "No"}, format="json"
+            ).status_code,
+            409,
+        )
+        self.assertEqual(eng_api.delete(f"/api/v1/proposals/{d2['public_id']}/").status_code, 409)
+
+        # Daily expire_proposals marks overdue proposal EXPIRED and request LOST
+        out = StringIO()
+        call_command("expire_proposals", stdout=out)
+        self.assertIn("Proposals expired: 1", out.getvalue())
+        self.req_a.refresh_from_db()
+        self.assertEqual(self.req_a.status, ServiceRequest.Status.LOST)
+
+        # Engineer extends expired proposal -> revives to SENT and reopens request to PROPOSAL_SENT
+        new_date = (timezone.localdate() + timedelta(days=10)).isoformat()
+        ext = eng_api.post(
+            f"/api/v1/proposals/{d2['public_id']}/extend/",
+            {"valid_until": new_date, "note": "Client requested extra week"},
+            format="json",
+        )
+        self.assertEqual(ext.status_code, 200)
+        self.assertEqual(ext.json()["status"], "SENT")
+        self.req_a.refresh_from_db()
+        self.assertEqual(self.req_a.status, ServiceRequest.Status.PROPOSAL_SENT)
+
+        # Engineer withdraws SENT proposal
+        wd = eng_api.post(
+            f"/api/v1/proposals/{d2['public_id']}/withdraw/",
+            {"comments": "Scope changed"},
+            format="json",
+        )
+        self.assertEqual(wd.status_code, 200)
+        self.assertEqual(wd.json()["status"], "WITHDRAWN")
+
 
 class ConcurrentProposalAcceptanceTests(TransactionTestCase):
     """Verify MySQL 8 InnoDB select_for_update() prevents duplicate Projects under concurrency."""

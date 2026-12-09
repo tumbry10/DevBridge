@@ -9,8 +9,12 @@ DevBridge is a client intake, proposal, and project-delivery platform built as a
 - **Modular Django 5.2 + DRF Backend:** Split environment settings (`base`, `dev`, `test`, `prod`), standardized JSON error envelope (`{"error": {"code", "message", "fields"}}`), page-number pagination, UUID public identifiers, and OpenAPI 3 schema (`/api/v1/schema/`).
 - **Concurrency-Safe Reference Generator:** Yearly-resetting `ReferenceCounter` (`ENQ`, `REQ`, `PRP`, `PRJ`, `CHG`) locked via `SELECT ... FOR UPDATE` on MySQL 8 InnoDB.
 - **Role-Based Session + CSRF Authentication:** Custom email-based `User` model (`CLIENT` and single `ENGINEER` roles), `ClientProfile`, `EngineerProfile`, `MagicLinkToken`, single-engineer provisioning (`create_engineer`), and queryset-level ownership scoping (`scope_for_user`).
-- **End-to-End Engagement Lifecycle:** Client service request intake (`/api/v1/requests/`), versioned engineer proposals with deliverables, milestone pricing validation, and single-`SENT` superseding (`/api/v1/proposals/`), and atomic, idempotent proposal acceptance that converts into a single `Project` with copied milestones and dynamically computed progress (`/api/v1/projects/`).
-- **Database-Backed Email Outbox:** Transactional `EmailOutbox` with bounded retry backoff processed via `process_email_outbox` (using Django's console email backend locally).
+- **End-to-End Engagement Lifecycle & State Machines:** Client service request intake (`/api/v1/requests/`), versioned engineer proposals with Draft editing/deletion, withdrawal, validity extension, milestone pricing validation, and single-`SENT` superseding (`/api/v1/proposals/`), and atomic, idempotent proposal acceptance converting into a single `Project` with copied milestones, tasks, updates, change requests (`CHG-YYYY-NNNN`), audited engineer overrides, strict `INTERNAL` vs. `CLIENT` visibility isolation, and automatic request closure (`/api/v1/projects/`).
+- **Append-Only Audit & Activity Trails:** Immutable `AuditLog` (`/api/v1/workspace/audit-logs/`), `RequestStatusHistory`, `MilestoneApproval`, and `ProjectActivity` recording every transition and override.
+- **Unified Private Versioned Documents:** `Document` and `DocumentVersion` (`/api/v1/documents/`) stored under `PRIVATE_MEDIA_ROOT` with randomised UUID filenames, 20 MB cap, extension allowlist, magic-byte validation, visibility boundaries, and authorised download streaming.
+- **In-App Notifications, Preferences & Email Outbox:** Event-driven in-app `Notification` (`/api/v1/notifications/`), `NotificationPreference` (`/api/v1/profile/notifications/` with locked security events), and database-backed `EmailOutbox` with bounded retry backoff.
+- **Client Privacy (POPIA/GDPR):** Self-service client data export (`/api/v1/profile/export/`) and confirmed PII anonymisation (`/api/v1/profile/delete-request/`) preserving business records and audit logs.
+- **Scheduled Maintenance Commands:** `process_email_outbox`, `expire_proposals`, and `purge_unverified_requests`.
 - **Health Check & Admin Isolation:** `/health/` endpoint verifying MySQL connectivity and non-default Django Admin path configurable via `.env`.
 - **Single React JS SPA (`/portal/*` & `/workspace/*`):** Vite dev proxy for same-origin session cookies and CSRF protection, Axios client with centralized error normalization, TanStack Query, role-aware route guards, shared Bootstrap 5 SCSS design tokens, and working client portal & engineer workspace views.
 
@@ -49,8 +53,10 @@ Copy-Item .env.example .env
 # Edit backend\.env with your local MySQL credentials and SECRET_KEY
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py create_engineer
-.\.venv\Scripts\python.exe manage.py seed_dev_data       # Optional sample local data
-.\.venv\Scripts\python.exe manage.py process_email_outbox # Deliver queued local emails
+.\.venv\Scripts\python.exe manage.py seed_dev_data              # Optional sample local data
+.\.venv\Scripts\python.exe manage.py process_email_outbox        # Deliver queued local emails
+.\.venv\Scripts\python.exe manage.py expire_proposals            # Expire overdue proposals
+.\.venv\Scripts\python.exe manage.py purge_unverified_requests   # Purge stale unverified guest requests
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 

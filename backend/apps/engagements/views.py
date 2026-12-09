@@ -8,8 +8,20 @@ from apps.core.exceptions import ForbiddenError, NotFoundError
 from apps.core.pagination import StandardPagination
 from apps.core.scoping import scope_for_user
 from apps.engagements.models import ServiceRequest
-from apps.engagements.serializers import ServiceRequestCreateSerializer, ServiceRequestSerializer
-from apps.engagements.services import create_service_request
+from apps.engagements.serializers import (
+    ServiceRequestCreateSerializer,
+    ServiceRequestDetailSerializer,
+    ServiceRequestSerializer,
+    ServiceRequestTransitionSerializer,
+)
+from apps.engagements.services import create_service_request, transition_request
+
+
+def _client_ip(request) -> str | None:
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR")
 
 
 @extend_schema(
@@ -43,6 +55,7 @@ def request_list_create(request):
     serializer.is_valid(raise_exception=True)
     service_request = create_service_request(
         client=request.user,
+        ip_address=_client_ip(request),
         **serializer.validated_data,
     )
     return Response(
@@ -51,11 +64,35 @@ def request_list_create(request):
     )
 
 
-@extend_schema(responses={200: ServiceRequestSerializer})
+@extend_schema(responses={200: ServiceRequestDetailSerializer})
 @api_view(["GET"])
 @permission_classes([IsClientOrEngineer])
 def request_detail(request, public_id):
-    """Retrieve a single scoped service request by UUID."""
+    """Retrieve a single scoped service request with status history by UUID."""
+    qs = scope_for_user(
+        ServiceRequest.objects.select_related("client", "client__client_profile").prefetch_related(
+            "status_history", "status_history__changed_by"
+        ),
+        request.user,
+        owner_field="client",
+    )
+    service_request = qs.filter(public_id=public_id).first()
+    if service_request is None:
+        raise NotFoundError("Service request not found.")
+    return Response(
+        ServiceRequestDetailSerializer(service_request).data,
+        status=status.HTTP_200_OK,
+    )
+
+
+@extend_schema(
+    request=ServiceRequestTransitionSerializer,
+    responses={200: ServiceRequestDetailSerializer},
+)
+@api_view(["POST"])
+@permission_classes([IsClientOrEngineer])
+def request_transition(request, public_id):
+    """Execute an explicit ServiceRequest state transition."""
     qs = scope_for_user(
         ServiceRequest.objects.select_related("client", "client__client_profile"),
         request.user,
@@ -64,5 +101,19 @@ def request_detail(request, public_id):
     service_request = qs.filter(public_id=public_id).first()
     if service_request is None:
         raise NotFoundError("Service request not found.")
-    return Response(ServiceRequestSerializer(service_request).data, status=status.HTTP_200_OK)
 
+    serializer = ServiceRequestTransitionSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    updated = transition_request(
+        service_request=service_request,
+        target_status=serializer.validated_data["target_status"],
+        actor=request.user,
+        note=serializer.validated_data.get("note", ""),
+        ip_address=_client_ip(request),
+    )
+    updated = (
+        ServiceRequest.objects.select_related("client", "client__client_profile")
+        .prefetch_related("status_history", "status_history__changed_by")
+        .get(pk=updated.pk)
+    )
+    return Response(ServiceRequestDetailSerializer(updated).data, status=status.HTTP_200_OK)
