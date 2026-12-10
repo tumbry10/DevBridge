@@ -3,9 +3,10 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from apps.accounts.permissions import IsClientOrEngineer
-from apps.communications.models import Conversation, Message
+from apps.accounts.permissions import IsClientOrEngineer, IsEngineer
+from apps.communications.models import CannedReply, Conversation, Message
 from apps.communications.serializers import (
+    CannedReplySerializer,
     ConversationCreateSerializer,
     ConversationSerializer,
     MessageCreateSerializer,
@@ -105,3 +106,35 @@ def conversation_messages(request, public_id):
         ip_address=_client_ip(request),
     )
     return Response(MessageSerializer(msg).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(methods=["GET"], responses={200: CannedReplySerializer(many=True)})
+@extend_schema(
+    methods=["POST"], request=CannedReplySerializer, responses={201: CannedReplySerializer}
+)
+@api_view(["GET", "POST"])
+@permission_classes([IsEngineer])
+def workspace_canned_replies(request):
+    """List or create engineer-only canned replies."""
+    if request.method == "GET":
+        return Response(
+            CannedReplySerializer(CannedReply.objects.all(), many=True).data,
+            status=status.HTTP_200_OK,
+        )
+
+    serializer = CannedReplySerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    reply = serializer.save()
+    return Response(CannedReplySerializer(reply).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(responses={204: None})
+@api_view(["DELETE"])
+@permission_classes([IsEngineer])
+def workspace_canned_reply_detail(request, pk):
+    """Delete an engineer-only canned reply."""
+    reply = CannedReply.objects.filter(pk=pk).first()
+    if reply is None:
+        raise NotFoundError("Canned reply not found.")
+    reply.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)

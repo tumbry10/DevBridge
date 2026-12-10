@@ -4,6 +4,31 @@ from django.db import models
 from apps.core.models import TimestampedModel, UUIDModel
 
 
+class ProposalTemplate(TimestampedModel):
+    """Reusable proposal template managed by the engineer."""
+
+    name = models.CharField(max_length=150)
+    service = models.ForeignKey(
+        "content.Service",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="proposal_templates",
+    )
+    default_scope = models.TextField(blank=True, default="")
+    default_assumptions = models.TextField(blank=True, default="")
+    default_exclusions = models.TextField(blank=True, default="")
+    default_terms = models.TextField(blank=True, default="")
+    default_deliverables = models.JSONField(default=list, blank=True)
+    default_milestones = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Proposal(UUIDModel, TimestampedModel):
     """Versioned commercial and technical proposal linked to a ServiceRequest."""
 

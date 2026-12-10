@@ -18,4 +18,3 @@ export function documentDownloadUrl(documentPublicId) {
   const base = import.meta.env.VITE_API_BASE_URL || '/api/v1';
   return `${base}/documents/${documentPublicId}/download/`;
 }
-

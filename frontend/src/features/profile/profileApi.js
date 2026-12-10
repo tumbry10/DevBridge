@@ -34,4 +34,3 @@ export async function requestAccountDeletion() {
   const response = await apiClient.post('/profile/delete-request/', { confirm: true });
   return response.data;
 }
-

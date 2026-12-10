@@ -8,9 +8,11 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounts.models import ClientProfile, MagicLinkToken
-from apps.accounts.permissions import IsClient
+from apps.accounts.models import ClientProfile, MagicLinkToken, User
+from apps.accounts.permissions import IsClient, IsEngineer
 from apps.accounts.serializers import (
+    ClientInternalNotesSerializer,
+    ClientInviteSerializer,
     ClientProfileSerializer,
     ClientProfileUpdateSerializer,
     LoginSerializer,
@@ -18,19 +20,23 @@ from apps.accounts.serializers import (
     MagicLinkRequestSerializer,
     RegisterSerializer,
     UserMeSerializer,
+    WorkspaceClientSerializer,
 )
 from apps.accounts.services import (
     anonymise_client_account,
     authenticate_and_login_user,
     consume_magic_link,
     export_client_data,
+    invite_client,
     issue_magic_link,
     logout_user,
     register_client,
+    update_client_internal_notes,
     update_client_profile,
 )
 from apps.accounts.throttles import AuthLoginThrottle, AuthMagicLinkThrottle, AuthRegisterThrottle
-from apps.core.exceptions import ValidationDomainError
+from apps.core.exceptions import NotFoundError, ValidationDomainError
+from apps.core.pagination import StandardPagination
 
 
 def _enforce_csrf(request) -> None:
@@ -212,3 +218,54 @@ def profile_detail(request):
     serializer.is_valid(raise_exception=True)
     updated = update_client_profile(user=request.user, data=serializer.validated_data)
     return Response(ClientProfileSerializer(updated).data, status=status.HTTP_200_OK)
+
+
+@extend_schema(responses={200: WorkspaceClientSerializer(many=True)})
+@api_view(["GET"])
+@permission_classes([IsEngineer])
+def workspace_clients(request):
+    """List all client accounts with private internal notes (engineer only)."""
+    qs = User.objects.select_related("client_profile").filter(role=User.Role.CLIENT)
+    paginator = StandardPagination()
+    page = paginator.paginate_queryset(qs, request)
+    return paginator.get_paginated_response(WorkspaceClientSerializer(page, many=True).data)
+
+
+@extend_schema(request=ClientInviteSerializer, responses={201: WorkspaceClientSerializer})
+@api_view(["POST"])
+@permission_classes([IsEngineer])
+def workspace_client_invite(request):
+    """Manually invite a client via magic link (engineer only)."""
+    serializer = ClientInviteSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    user = invite_client(
+        engineer=request.user,
+        ip_address=_client_ip(request),
+        **serializer.validated_data,
+    )
+    user = User.objects.select_related("client_profile").get(pk=user.pk)
+    return Response(WorkspaceClientSerializer(user).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(request=ClientInternalNotesSerializer, responses={200: WorkspaceClientSerializer})
+@api_view(["PATCH"])
+@permission_classes([IsEngineer])
+def workspace_client_notes(request, public_id):
+    """Update engineer-only private internal notes on a client."""
+    client_user = (
+        User.objects.select_related("client_profile")
+        .filter(role=User.Role.CLIENT, public_id=public_id)
+        .first()
+    )
+    if client_user is None:
+        raise NotFoundError("Client not found.")
+
+    serializer = ClientInternalNotesSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    update_client_internal_notes(
+        engineer=request.user,
+        client_user=client_user,
+        internal_notes=serializer.validated_data["internal_notes"],
+    )
+    client_user.refresh_from_db()
+    return Response(WorkspaceClientSerializer(client_user).data, status=status.HTTP_200_OK)

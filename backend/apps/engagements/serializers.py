@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.engagements.models import RequestAnswer, RequestStatusHistory, ServiceRequest
+from apps.engagements.models import Enquiry, RequestAnswer, RequestStatusHistory, ServiceRequest
 
 
 class RequestAnswerInputSerializer(serializers.Serializer):
@@ -98,5 +98,34 @@ class ServiceRequestDetailSerializer(ServiceRequestSerializer):
             "service_title",
             "answers",
             "status_history",
+        ]
+        read_only_fields = fields
+
+
+class WorkspaceEnquirySerializer(serializers.ModelSerializer):
+    converted_request_public_id = serializers.UUIDField(
+        source="converted_request.public_id", read_only=True, default=None
+    )
+    converted_request_reference = serializers.CharField(
+        source="converted_request.reference", read_only=True, default=""
+    )
+
+    class Meta:
+        model = Enquiry
+        fields = [
+            "public_id",
+            "reference",
+            "name",
+            "email",
+            "company",
+            "subject",
+            "message",
+            "utm_source",
+            "utm_medium",
+            "utm_campaign",
+            "status",
+            "converted_request_public_id",
+            "converted_request_reference",
+            "created_at",
         ]
         read_only_fields = fields

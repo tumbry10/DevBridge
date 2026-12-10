@@ -77,4 +77,3 @@ class CommunicationsTests(TestCase):
         self.assertEqual(msg_res.status_code, 201)
         self.req_a.refresh_from_db()
         self.assertEqual(self.req_a.status, ServiceRequest.Status.IN_REVIEW)
-

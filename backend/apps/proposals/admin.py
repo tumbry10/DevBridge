@@ -5,7 +5,14 @@ from apps.proposals.models import (
     ProposalDeliverable,
     ProposalMilestone,
     ProposalResponse,
+    ProposalTemplate,
 )
+
+
+@admin.register(ProposalTemplate)
+class ProposalTemplateAdmin(admin.ModelAdmin):
+    list_display = ("name", "service", "updated_at")
+    search_fields = ("name",)
 
 
 class ProposalDeliverableInline(admin.TabularInline):

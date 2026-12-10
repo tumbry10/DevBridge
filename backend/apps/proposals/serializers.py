@@ -1,6 +1,32 @@
 from rest_framework import serializers
 
-from apps.proposals.models import Proposal, ProposalDeliverable, ProposalMilestone
+from apps.proposals.models import (
+    Proposal,
+    ProposalDeliverable,
+    ProposalMilestone,
+    ProposalTemplate,
+)
+
+
+class ProposalTemplateSerializer(serializers.ModelSerializer):
+    service_slug = serializers.CharField(source="service.slug", read_only=True, default="")
+
+    class Meta:
+        model = ProposalTemplate
+        fields = [
+            "id",
+            "name",
+            "service_slug",
+            "default_scope",
+            "default_assumptions",
+            "default_exclusions",
+            "default_terms",
+            "default_deliverables",
+            "default_milestones",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "service_slug", "created_at", "updated_at"]
 
 
 class ProposalDeliverableInputSerializer(serializers.Serializer):

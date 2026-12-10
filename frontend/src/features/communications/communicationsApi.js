@@ -24,4 +24,3 @@ export async function sendMessage(conversationPublicId, body) {
   });
   return response.data;
 }
-

@@ -10,13 +10,14 @@ from apps.core.pagination import StandardPagination
 from apps.core.scoping import scope_for_user
 from apps.engagements.models import ServiceRequest
 from apps.projects.serializers import ProjectSerializer
-from apps.proposals.models import Proposal
+from apps.proposals.models import Proposal, ProposalTemplate
 from apps.proposals.pdf import render_proposal_pdf
 from apps.proposals.serializers import (
     ProposalCreateSerializer,
     ProposalDecisionSerializer,
     ProposalExtendSerializer,
     ProposalSerializer,
+    ProposalTemplateSerializer,
     ProposalUpdateSerializer,
 )
 from apps.proposals.services import (
@@ -277,3 +278,47 @@ def proposal_pdf(request, public_id):
     response["Content-Disposition"] = f'attachment; filename="{proposal.reference}.pdf"'
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@extend_schema(methods=["GET"], responses={200: ProposalTemplateSerializer(many=True)})
+@extend_schema(
+    methods=["POST"],
+    request=ProposalTemplateSerializer,
+    responses={201: ProposalTemplateSerializer},
+)
+@api_view(["GET", "POST"])
+@permission_classes([IsEngineer])
+def workspace_proposal_templates(request):
+    """List or create reusable proposal templates (engineer only)."""
+    if request.method == "GET":
+        qs = ProposalTemplate.objects.select_related("service").all()
+        return Response(ProposalTemplateSerializer(qs, many=True).data, status=status.HTTP_200_OK)
+
+    serializer = ProposalTemplateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    template = serializer.save()
+    return Response(ProposalTemplateSerializer(template).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(
+    methods=["PATCH"],
+    request=ProposalTemplateSerializer,
+    responses={200: ProposalTemplateSerializer},
+)
+@extend_schema(methods=["DELETE"], responses={204: None})
+@api_view(["PATCH", "DELETE"])
+@permission_classes([IsEngineer])
+def workspace_proposal_template_detail(request, pk):
+    """Update or delete a proposal template (engineer only)."""
+    template = ProposalTemplate.objects.filter(pk=pk).first()
+    if template is None:
+        raise NotFoundError("Proposal template not found.")
+
+    if request.method == "DELETE":
+        template.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    serializer = ProposalTemplateSerializer(template, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    updated = serializer.save()
+    return Response(ProposalTemplateSerializer(updated).data, status=status.HTTP_200_OK)

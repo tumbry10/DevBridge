@@ -440,3 +440,73 @@ def update_client_profile(*, user: User, data: dict) -> ClientProfile:
             setattr(profile, field, val.strip() if isinstance(val, str) else val)
     profile.save()
     return profile
+
+
+def invite_client(
+    *,
+    engineer: User,
+    email: str,
+    full_name: str,
+    company_name: str = "",
+    internal_notes: str = "",
+    ip_address: str | None = None,
+) -> User:
+    """Manually invite an offline client via magic link and store optional internal notes."""
+    if not engineer.is_engineer:
+        raise ForbiddenError("Only the engineer can invite clients.")
+
+    normalized = email.strip().lower()
+    with transaction.atomic():
+        user = User.objects.filter(email=normalized).first()
+        if user is None:
+            user = register_client(
+                email=normalized,
+                full_name=full_name.strip() or normalized.split("@")[0],
+                company_name=company_name.strip(),
+                password=None,
+            )
+        elif not user.is_client:
+            raise ConflictError("That email belongs to a non-client account.")
+
+        profile, _ = ClientProfile.objects.get_or_create(
+            user=user,
+            defaults={"full_name": full_name.strip() or normalized.split("@")[0]},
+        )
+        if internal_notes.strip():
+            profile.internal_notes = internal_notes.strip()
+            profile.save(update_fields=["internal_notes", "updated_at"])
+
+        issue_magic_link(
+            email=user.email,
+            purpose=MagicLinkToken.Purpose.INVITE,
+            user=user,
+            ip_address=ip_address,
+        )
+        record_audit_log(
+            actor=engineer,
+            action="CLIENT_INVITED",
+            object_type="User",
+            object_id=user.public_id,
+            description=f"Engineer invited client {user.email}.",
+            ip_address=ip_address,
+        )
+        return user
+
+
+def update_client_internal_notes(
+    *,
+    engineer: User,
+    client_user: User,
+    internal_notes: str,
+) -> ClientProfile:
+    """Update engineer-only private notes on a client profile."""
+    if not engineer.is_engineer:
+        raise ForbiddenError("Only the engineer can edit internal client notes.")
+
+    profile, _ = ClientProfile.objects.get_or_create(
+        user=client_user,
+        defaults={"full_name": client_user.email.split("@")[0]},
+    )
+    profile.internal_notes = internal_notes.strip()
+    profile.save(update_fields=["internal_notes", "updated_at"])
+    return profile

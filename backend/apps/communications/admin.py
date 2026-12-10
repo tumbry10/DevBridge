@@ -18,4 +18,3 @@ class MessageAdmin(admin.ModelAdmin):
 class CannedReplyAdmin(admin.ModelAdmin):
     list_display = ("title", "category", "updated_at")
     list_filter = ("category",)
-

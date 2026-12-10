@@ -95,3 +95,52 @@ class ClientProfileUpdateSerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=50, required=False, allow_blank=True)
     address = serializers.CharField(required=False, allow_blank=True)
     timezone = serializers.CharField(max_length=64, required=False)
+
+
+class ClientInviteSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+    full_name = serializers.CharField(max_length=150)
+    company_name = serializers.CharField(
+        max_length=150, required=False, allow_blank=True, default=""
+    )
+    internal_notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class ClientInternalNotesSerializer(serializers.Serializer):
+    internal_notes = serializers.CharField(allow_blank=True)
+
+
+class WorkspaceClientSerializer(serializers.ModelSerializer):
+    full_name = serializers.CharField(source="client_profile.full_name", read_only=True, default="")
+    company_name = serializers.CharField(
+        source="client_profile.company_name", read_only=True, default=""
+    )
+    phone = serializers.CharField(source="client_profile.phone", read_only=True, default="")
+    internal_notes = serializers.CharField(
+        source="client_profile.internal_notes", read_only=True, default=""
+    )
+    requests_count = serializers.SerializerMethodField()
+    projects_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            "public_id",
+            "email",
+            "is_active",
+            "is_email_verified",
+            "date_joined",
+            "full_name",
+            "company_name",
+            "phone",
+            "internal_notes",
+            "requests_count",
+            "projects_count",
+        ]
+        read_only_fields = fields
+
+    def get_requests_count(self, obj: User) -> int:
+        return obj.service_requests.count()
+
+    def get_projects_count(self, obj: User) -> int:
+        return obj.projects.count()

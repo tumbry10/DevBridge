@@ -67,4 +67,3 @@ describe('RequestWizardPage', () => {
     expect(await screen.findByText('REQ-2026-0099')).toBeInTheDocument();
   });
 });
-

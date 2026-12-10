@@ -1,6 +1,13 @@
 from rest_framework import serializers
 
-from apps.communications.models import Conversation, Message
+from apps.communications.models import CannedReply, Conversation, Message
+
+
+class CannedReplySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CannedReply
+        fields = ["id", "title", "category", "body", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_at", "updated_at"]
 
 
 class ConversationCreateSerializer(serializers.Serializer):

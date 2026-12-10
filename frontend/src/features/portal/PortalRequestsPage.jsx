@@ -144,4 +144,3 @@ export default function PortalRequestsPage() {
     </div>
   );
 }
-

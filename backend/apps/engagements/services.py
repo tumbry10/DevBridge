@@ -502,3 +502,74 @@ def submit_guest_request(
             ip_address=ip_address,
         )
         return req_obj, raw_token
+
+
+def convert_enquiry_to_request(
+    *,
+    engineer: User,
+    enquiry: Enquiry,
+    ip_address: str | None = None,
+) -> tuple[Enquiry, ServiceRequest]:
+    """Convert an Enquiry into a client invite (magic link) + pre-filled request."""
+    if not engineer.is_engineer:
+        raise ForbiddenError("Only the engineer can convert enquiries.")
+
+    from apps.accounts.services import register_client
+
+    with transaction.atomic():
+        locked_enquiry = Enquiry.objects.select_for_update().get(pk=enquiry.pk)
+        if locked_enquiry.status == Enquiry.Status.CONVERTED or locked_enquiry.converted_request_id:
+            raise ConflictError(
+                "This enquiry has already been converted into a service request.",
+                code="ENQUIRY_ALREADY_CONVERTED",
+            )
+
+        client_user = User.objects.filter(email=locked_enquiry.email).first()
+        if client_user is None:
+            client_user = register_client(
+                email=locked_enquiry.email,
+                full_name=locked_enquiry.name,
+                company_name=locked_enquiry.company,
+                password=None,
+            )
+
+        reference = generate_reference(ReferenceCounter.Prefix.REQUEST)
+        req_obj = ServiceRequest.objects.create(
+            reference=reference,
+            client=client_user,
+            title=locked_enquiry.subject,
+            description=locked_enquiry.message,
+            status=ServiceRequest.Status.SUBMITTED,
+            is_draft=True,
+        )
+
+        RequestStatusHistory.objects.create(
+            request=req_obj,
+            previous_status="",
+            new_status=ServiceRequest.Status.SUBMITTED,
+            changed_by=engineer,
+            note=f"Converted from enquiry {locked_enquiry.reference}.",
+        )
+
+        locked_enquiry.status = Enquiry.Status.CONVERTED
+        locked_enquiry.converted_request = req_obj
+        locked_enquiry.save(update_fields=["status", "converted_request"])
+
+        issue_magic_link(
+            email=client_user.email,
+            purpose=MagicLinkToken.Purpose.INVITE,
+            user=client_user,
+            target_request_id=req_obj.public_id,
+            ip_address=ip_address,
+        )
+
+        record_audit_log(
+            actor=engineer,
+            action="ENQUIRY_CONVERTED",
+            object_type="Enquiry",
+            object_id=locked_enquiry.public_id,
+            description=f"Enquiry {locked_enquiry.reference} converted to request {reference}.",
+            metadata={"request_public_id": str(req_obj.public_id), "request_reference": reference},
+            ip_address=ip_address,
+        )
+        return locked_enquiry, req_obj

@@ -17,4 +17,3 @@ export async function markAllNotificationsRead() {
   const response = await apiClient.post('/notifications/read-all/');
   return response.data;
 }
-
